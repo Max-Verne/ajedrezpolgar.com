@@ -602,7 +602,7 @@ hr.line{border:none;border-top:1px solid var(--line);margin:24px 0;}
           </div>
           <div class="card">
             <label class="field">Número de versión</label>
-            <input type="text" id="siteVersionInput" style="width:120px;" placeholder="22">
+            <input type="text" id="siteVersionInput" style="width:120px;" placeholder="23">
             <p class="small" style="margin-top:8px;">Se agrega como <code>_v#</code> al final del nombre de los archivos que descargues (respaldo e imágenes). Cámbialo antes de descargar para llevar el control de versiones.</p>
           </div>
         </div>
@@ -728,9 +728,28 @@ function buildConadeSnapshot(allRows, monthKey){
   return { month: monthKey, edicion: CONADE_EDICION.year, regionIIIStates: CONADE_REGION_III.slice(), regionIII, nacionalTop };
 }
 function cleanSex(v){ const s = String(v==null?'':v).trim(); return s ? s : null; }
+/* Sexo normalizado: 'f' (femenil) o 'm' (varonil). FENAMAC ha marcado a las jugadoras
+   como "f" y, en listados recientes y en la Base Maestra, como "w" (woman); se aceptan ambas. */
+function sexCode(v){
+  const s = String(v==null?'':v).trim().toLowerCase();
+  if(!s) return null;
+  if(['f','w','fem','femenil','femenino','female','woman','mujer'].includes(s)) return 'f';
+  if(['m','v','masc','masculino','varonil','male','man','hombre'].includes(s)) return 'm';
+  return null;
+}
 function conadeRama(sex){
-  const s = String(sex||'').trim().toLowerCase();
-  return s==='f' ? 'femenil' : 'varonil';
+  return sexCode(sex)==='f' ? 'femenil' : 'varonil';
+}
+/* Título: la Base Maestra a veces trae el factor K (20, 40) en el campo de título;
+   un valor solo numérico no es un título y no se muestra. */
+function cleanTitle(t){
+  const s = String(t==null?'':t).trim();
+  return (!s || /^\d+(\.\d+)?$/.test(s)) ? null : s;
+}
+/* Privacidad: en la base pública solo se guarda el AÑO de nacimiento. */
+function birthYearOnly(v){
+  const m = String(v==null?'':v).trim().match(/^(\d{4})/);
+  return m ? m[1] : null;
 }
 function escapeHtml(s){
   return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -856,7 +875,7 @@ function buildMatchIndex(){
     if(r.fideNo) byFide[r.fideNo] = pid;
     const idNo = r.idNo; if(idNo!=null) byIdNo[idNo] = pid;
     const bday = r.bday || r.birthday;
-    if(bday){ byNameBday[normName(r.name)+'|'+bday] = pid; }
+    if(birthYearOnly(bday)){ byNameBday[normName(r.name)+'|'+birthYearOnly(bday)] = pid; }
   });
   return {byFide, byIdNo, byNameBday};
 }
@@ -955,7 +974,7 @@ function parseWorkbookRows(wb){
       bday: bdayIso,
       rtgNat: cRnat>-1 ? r[cRnat] : null,
       rtgInt: cRint>-1 ? r[cRint] : null,
-      title: cTitle>-1 ? r[cTitle] : null,
+      title: cTitle>-1 ? cleanTitle(r[cTitle]) : null,
       k: cK>-1 ? r[cK] : null,
       games: cGames>-1 ? r[cGames] : null,
     });
@@ -990,7 +1009,7 @@ function buildPlan(rows, ritmo, monthKey){
     if(row.fideNo && byFide[row.fideNo]){ pid = byFide[row.fideNo]; matchType='fide'; }
     else if(row.idNo!=null && byIdNo[row.idNo]){ pid = byIdNo[row.idNo]; matchType='idno'; }
     else if(row.bday){
-      const key = normName(row.name)+'|'+row.bday;
+      const key = normName(row.name)+'|'+birthYearOnly(row.bday);
       if(byNameBday[key]){ pid = byNameBday[key]; matchType='namebday'; }
     }
 
@@ -1038,7 +1057,7 @@ function commitPlan(plan){
       while(DB.players[String(DB.nextPid)] || DB.index[String(DB.nextPid)]) DB.nextPid++;
       const pid = String(DB.nextPid++);
       DB.players[pid] = {
-        name: np.row.name, bday: np.row.bday, sex: cleanSex(np.row.sex), idNo: np.row.idNo, fideNo: np.row.fideNo,
+        name: np.row.name, bday: birthYearOnly(np.row.bday), sex: cleanSex(np.row.sex), idNo: np.row.idNo, fideNo: np.row.fideNo,
         title: np.row.title, hist: emptyRitmoMap(()=>({}))
       };
       DB.players[pid].hist[ritmo][monthKey] = { n: np.row.rtgNat, i: np.row.rtgInt, g: np.row.games, f: np.row.fideNo || null };
@@ -1070,7 +1089,7 @@ function applyRowToPlayer(item, ritmo, monthKey){
   rec.fideNo = row.fideNo || rec.fideNo;
   rec.title = row.title || rec.title;
   rec.name = row.name || rec.name;
-  rec.bday = row.bday || rec.bday;
+  rec.bday = birthYearOnly(row.bday) || birthYearOnly(rec.bday);
   const _sx = cleanSex(row.sex); if(_sx) rec.sex = _sx;
   rec.hist[ritmo][monthKey] = { n: row.rtgNat, i: row.rtgInt, g: row.games, f: row.fideNo || null };
 }
@@ -1087,7 +1106,7 @@ function computeRankings(ritmo, monthKey){
     if(!isActiveAt(pid, ritmo, monthKey)) continue;
     const varNat = previousKnownRating(pid, ritmo, monthKey, 'n')!=null ? h.n - previousKnownRating(pid, ritmo, monthKey,'n') : null;
     const varInt = (previousKnownRating(pid, ritmo, monthKey, 'i')!=null && h.i!=null) ? h.i - previousKnownRating(pid, ritmo, monthKey,'i') : null;
-    rows.push({ pid, name: rec.name, title: rec.title, rtgNat: h.n, rtgInt: h.i, varNat, varInt, age: ageAt(rec.bday, monthKey), bday: rec.bday });
+    rows.push({ pid, name: rec.name, title: cleanTitle(rec.title), rtgNat: h.n, rtgInt: h.i, varNat, varInt, age: ageAt(rec.bday, monthKey), bday: rec.bday });
   }
   rows.sort((a,b)=> (b.rtgNat - a.rtgNat) || a.name.localeCompare(b.name));
   const libre = rows.slice(0,50);
@@ -1239,7 +1258,7 @@ function showPlayerProfile(pid){
 
   el.innerHTML = `
     <div class="eyebrow">Perfil</div>
-    <h1 style="font-size:26px;">${escapeHtml(rec.name)} ${rec.title?`<span class="badge title">${rec.title}</span>`:''}</h1>
+    <h1 style="font-size:26px;">${escapeHtml(rec.name)} ${cleanTitle(rec.title)?`<span class="badge title">${cleanTitle(rec.title)}</span>`:''}</h1>
     <p class="small">Nacimiento: ${fmtDate(rec.bday||rec.birthday)} · ID: ${rec.idNo??'—'} · FIDE: ${rec.fideNo??'—'}</p>
     ${ritmoBlocks || '<div class="empty">Sin partidas registradas en ningún ritmo todavía.</div>'}
   `;
@@ -1661,7 +1680,7 @@ function renderConadeTable(){
     <tr>
       <td class="rank-num">${i+1}</td>
       <td class="${r.pid?'playername':''}" ${r.pid?`onclick="openPlayer('${r.pid}')"`:''}>${escapeHtml(r.name)}</td>
-      <td>${r.sex||''}</td>
+      <td>${sexCode(r.sex)==='f'?'f':(sexCode(r.sex)==='m'?'m':'')}</td>
       <td>${escapeHtml(r.club||'')}</td>
       <td class="mono">${r.rtgNat??'—'}</td>
       <td class="mono">${r.rtgInt??'—'}</td>
@@ -1799,7 +1818,7 @@ init();
 
 
 /* ===== Generación de imágenes PNG de ranking (Top 50 / Top 25 Juvenil) ===== */
-const SITE_VERSION = 22;
+const SITE_VERSION = 23;
 function _siteVer(){
   const el = document.getElementById('siteVersionInput');
   let v = (el && el.value!=null && el.value.trim()!=='') ? el.value.trim()
@@ -1866,7 +1885,7 @@ function buildImageData(ritmo, mk, kind){
       const had = pm && rec.hist[ritmo] && rec.hist[ritmo][pm] && rec.hist[ritmo][pm].n!=null;
       chg = had ? 'REACT' : 'NEW';
     } else chg = p-(i+1);
-    return { pos:i+1, name:x.name, title:x.title, sex:rec.sex, rn:x.rtgNat, ri:x.rtgInt,
+    return { pos:i+1, name:x.name, title:cleanTitle(x.title), sex:rec.sex, rn:x.rtgNat, ri:x.rtgInt,
              fideNo:rec.fideNo, bday:x.bday, varN:x.varNat, varI:varI, chg:chg,
              cat:(kind==='sub18'?_catJuv(x.bday, refyear):null) };
   });
@@ -1962,7 +1981,7 @@ async function renderRankingImage(data, ritmo, kind){
     while(ctx.measureText(nm).width>maxw && nm.length>6) nm=nm.slice(0,-2);
     if(nm!==r.name) nm=nm.replace(/\s+$/,'')+'…';
     txt(X.name,cy-9,nm,'bold 16px "Arial Narrow", Arial, sans-serif',_INK);
-    if(r.sex==='f') txt(X.sex,cy-9,'f','15px Arial, sans-serif',_MUT,'center');
+    if(sexCode(r.sex)==='f') txt(X.sex,cy-9,'f','15px Arial, sans-serif',_MUT,'center');
     txt(X.rn,cy-11,String(r.rn),'bold 17px Arial, sans-serif',_INK,'center');
     varCell(X.varN,cy,r.varN,false);
     if(r.fideNo) txt(X.fide,cy-8,String(r.fideNo),'12px "Courier New", monospace',[150,160,170],'center');
@@ -2038,18 +2057,19 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 
 ## Estado actual
 
-* **Versión vigente:** v22
-* **Archivo entregado:** `RatingGTO_v22.html` (Pedro lo renombra a `index.html` en la carpeta `/rating/` antes de subirlo).
+* **Versión vigente:** v23
+* **Archivo entregado:** `RatingGTO_v23.html` (Pedro lo renombra a `index.html` en la carpeta `/rating/` antes de subirlo).
 * **Dónde vive este documento:** `[x]` Fusionado en el artefacto — sección "Control de versiones y contexto del proyecto", al final del Panel de trabajo (detrás de la clave), con botón para descargarlo como `.md`. `[ ]` `.md` aparte.
 * **Modelo de IA utilizado:** Claude (Cowork), modelo configurado `claude-opus-5-5`.
 * **Traspaso a nuevo chat:** no hace falta subir nada si la versión ya está publicada — la IA la baja con su terminal: `curl -o index.html https://raw.githubusercontent.com/Max-Verne/ajedrezpolgar.com/main/rating/index.html` (usar raw.githubusercontent.com, no la URL de GitHub Pages). Si aún no está publicada, subir `RatingGTO_v#.html` y pedir: *"Continúa con Rating GTO siguiendo estas convenciones"*. (Ruta y rama confirmadas en v16: devolvía la v14 publicada.)
-* **Datos cargados (al cierre de v22):** Estándar con 52 meses (2017-10 … 2026-11); Rápido con 27 meses (2018-09 … 2026-05); Blitz con 18 meses (2018-09 … 2026-01). 3,558 jugadores con historial completo, 0 en índice resumido; 209 activos en Estándar a 2026-11. Meses sin lista de FENAMAC conocidos: 2026-09.
-* **Tamaño:** ~4.7 MB (🟢 muy por debajo de los umbrales de GitHub).
+* **Datos cargados (al cierre de v23):** respaldo incluido generado desde la Base Maestra Polgar el 2026-11-24: 2,939 jugadores de Guanajuato (claves `POL-#####`), Estándar con 97 meses (2017-10 … 2026-11), Rápido con 61 meses (2018-09 … 2026-10), Blitz con 51 meses (2018-09 … 2026-05). Solo año de nacimiento. 629 jugadoras marcadas con sexo "w".
+* **Tamaño:** ~6.9 MB (🟢 muy por debajo de los umbrales de GitHub).
 
 ## Contrato del Artefacto (límites normativos)
 
 * **Debe hacer / tener:**
   * Ser un solo HTML autocontenido con los datos públicos horneados en la constante `SEED`; la parte pública funciona abierta desde GitHub Pages sin servidor. El panel necesita el servicio privado de Google (Apps Script) para entrar y para las listas CONADE.
+  * Publicar solo el **año** de nacimiento de los jugadores (nunca la fecha completa); las cargas del panel recortan la fecha al año antes de guardarla (desde v23).
   * Usar como único criterio de entidad la columna `ClubName` = "Guanajuato" de los archivos FENAMAC (`Fed` siempre es "MEX", no sirve para filtrar).
   * Conservar la regla de cercanía de actividad (ver Arquitectura) y la ventana de 12 meses para "activo".
   * Mantener la barra de navegación compartida con los sitios hermanos.
@@ -2058,13 +2078,14 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
   * Corregir datos de jugadores (fusiones, IDs, fechas) sin confirmación de Pedro: la IA señala la anomalía, Pedro verifica (FIDE / conocimiento propio) y decide.
   * Mostrar en la vista pública las secciones privadas (CONADE, debuts FIDE, este documento).
   * Escribir la clave del panel en el HTML o en este documento, u hornear las listas CONADE (`CONADE_SNAPSHOT`) en el HTML: la línea debe quedar siempre `let CONADE_SNAPSHOT = null;` (desde v21; el exportador lo garantiza).
-  * Depender de un backend o de APIs externas para los datos (solo CDN de SheetJS y Google Fonts).
+  * Depender de un backend para que la vista pública funcione: si el servicio de la Base Maestra (`REMOTE_DATA_URL`) no responde o no está configurado, el sitio usa el respaldo `SEED` incluido. Fuera de eso, solo CDN de SheetJS y Google Fonts.
 
 ## Glosario / Términos clave
 
-* **SEED:** objeto horneado `{active, index, months}`. `active` = jugadores con historial completo por ritmo; `index` = instantánea mínima heredada (nombre, bday, IDs, último rating `n`/`i`, mes `lm`) que se promueve a `active` cuando el jugador reaparece en una carga; `months` = meses cargados por ritmo.
+* **SEED:** objeto horneado `{active, index, months, meta?}` declarado con `let` (desde 24-nov-2026; los datos en vivo lo reemplazan al cargar). `active` = jugadores con historial completo por ritmo; `index` = instantánea mínima heredada (nombre, bday, IDs, último rating `n`/`i`, mes `lm`) que se promueve a `active` cuando el jugador reaparece en una carga; `months` = meses cargados por ritmo.
 * **hist[ritmo][AAAA-MM] = {n, i, g, f}:** rating nacional, rating FIDE, partidas del mes (`Games`) y Fide_No reportado ese mes.
-* **Migración:** coincidencia por nombre normalizado + fecha de nacimiento cuando el ID_No o Fide_No del archivo no coincide con el registrado. Se conserva el historial y se adopta el ID nuevo.
+* **Migración:** coincidencia por nombre normalizado + año de nacimiento (desde v23; antes fecha completa) cuando el ID_No o Fide_No del archivo no coincide con el registrado. Se conserva el historial y se adopta el ID nuevo.
+* **Sexo:** se normaliza al leer con `sexCode()`: "f", "F", "w", "W" (y variantes como femenil/mujer) = femenil; "m" = varonil. Los datos se guardan tal como vienen; nunca se compara directo contra "f".
 * **Activo:** jugador cuyo último mes con actividad cae dentro de los 12 meses previos al mes consultado.
 * **Posible redondeo:** variación ≤ umbral (3 pts por defecto) sin partidas ese mes; no cuenta como actividad.
 
@@ -2077,9 +2098,10 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 * **Actividad (regla de cercanía):** un cambio de rating solo cuenta como actividad si el dato previo está a ≤2 meses; partidas > 0 siempre cuentan. Así, un hueco de un mes sin lista (ej. 2026-09) no rompe la actividad.
 * **Ajustes sistémicos:** en 2024-03 se descuenta el ajuste FIDE/FENAMAC (2000−Elo)×0.40 para Elo < 2000 antes de evaluar actividad.
 * **Rankings:** se calculan al abrir el sitio a partir de `SEED` (no se guardan horneados): Libre = top 50 activos por rating nacional; Sub-18 = top 25 activos nacidos en o después de (año del mes − 18). La comparación de mes contra mes (flechas, "Sale/Entra" en imágenes) usa el **mes cargado anterior**, no el mes calendario anterior.
-* **Persistencia:** `window.storage` (API del preview de Claude.ai, clave `polgar-rating-db-v2`). En GitHub Pages no existe, así que el sitio en vivo siempre arranca desde `SEED` y **lo cargado en el panel se pierde al recargar**: la única forma de publicar una carga es el paso 4 (exportar HTML) en la misma sesión. No usa `localStorage`; por eso no aplica el patrón de reconciliación aditiva del método mientras siga así. Si algún día se agrega `localStorage`, ese patrón es obligatorio desde el diseño.
-* **Exportar HTML (paso 4 del panel):** obtiene el código del propio sitio con `fetch(location.href)` (funciona en GitHub Pages); si no puede (archivo abierto localmente o vista previa), pide elegir el HTML actual. Reemplaza la línea `const SEED = …` por `{active: DB.players, index: DB.index, months: DB.months}` (escapando `</`), cambia `SITE_VERSION` y el placeholder de versión, y en este documento actualiza "Versión vigente", "Archivo entregado", "Datos cargados" y agrega al Historial una entrada con las cargas guardadas en la sesión (`SESSION_LOADS`), marcada "Pendiente de prueba". Exige versión mayor a la actual y bloquea si hay una carga en revisión sin guardar. Muestra commit message y descripción listos para GitHub Desktop. La línea `const SEED = ` debe seguir empezando en la columna 0 y en una sola línea, y este documento debe seguir dentro de `<script type="text/plain" id="ctxDocSrc">`, porque el exportador depende de eso.
-* **Categorías CONADE (vista privada):** definidas en el bloque `CONADE_EDICION` por año de nacimiento, copiadas literalmente del Anexo Técnico de Ajedrez de la ON CONADE 2027: Sub 12 (2015 y menores), 13-16 (2014-2011), 17-20 (2010-2007), 21-23 (2006-2004); ramas femenil y varonil (sexo "f" = femenil, cualquier otro valor = varonil). La categoría NO depende del mes consultado. "Edad" en la tabla = año de la edición − año de nacimiento. Para una edición nueva solo se cambia `CONADE_EDICION`.
+* **Origen de datos (desde 24-nov-2026):** al abrir, el sitio intenta leer la Base Maestra Polgar (Apps Script público de solo lectura, constante `REMOTE_DATA_URL`); si responde con `{active, months}` reemplaza a `SEED`; si no, usa el respaldo incluido. Al cierre de v23 `REMOTE_DATA_URL` está vacía, así que el sitio en vivo usa el respaldo incluido. Jugadores con clave `POL-#####` de la Base Maestra; los altas hechos desde el panel reciben ids numéricos (`computeNextPid` ignora las claves no numéricas).
+* **Persistencia:** `window.storage` (API del preview de Claude.ai, clave `polgar-rating-db-v3` desde 24-nov-2026). En GitHub Pages no existe, así que el sitio en vivo siempre arranca desde la Base Maestra o `SEED` y **lo cargado en el panel se pierde al recargar**: la única forma de publicar una carga es el paso 4 (exportar HTML) en la misma sesión. No usa `localStorage`; por eso no aplica el patrón de reconciliación aditiva del método.
+* **Exportar HTML (paso 4 del panel):** obtiene el código del propio sitio con `fetch(location.href)` (funciona en GitHub Pages); si no puede (archivo abierto localmente o vista previa), pide elegir el HTML actual. Reemplaza la línea `let SEED = …` (acepta también `const SEED = …` de versiones anteriores y siempre escribe `let`) por `{active: DB.players, index: DB.index, months: DB.months}` (escapando `</`), cambia `SITE_VERSION` y el placeholder de versión, y en este documento actualiza "Versión vigente", "Archivo entregado", "Datos cargados" y agrega al Historial una entrada con las cargas guardadas en la sesión (`SESSION_LOADS`), marcada "Pendiente de prueba". Exige versión mayor a la actual y bloquea si hay una carga en revisión sin guardar. Muestra commit message y descripción listos para GitHub Desktop. La línea `const SEED = ` debe seguir empezando en la columna 0 y en una sola línea, y este documento debe seguir dentro de `<script type="text/plain" id="ctxDocSrc">`, porque el exportador depende de eso.
+* **Categorías CONADE (vista privada):** definidas en el bloque `CONADE_EDICION` por año de nacimiento, copiadas literalmente del Anexo Técnico de Ajedrez de la ON CONADE 2027: Sub 12 (2015 y menores), 13-16 (2014-2011), 17-20 (2010-2007), 21-23 (2006-2004); ramas femenil y varonil (sexo "f" o "w" = femenil, cualquier otro valor = varonil; ver `sexCode()`). La categoría NO depende del mes consultado. "Edad" en la tabla = año de la edición − año de nacimiento. Para una edición nueva solo se cambia `CONADE_EDICION`.
 * **Servicio privado de Google (desde v21):** Apps Script propio "Rating GTO — Panel privado" (`Code_RatingGTO_Panel_v1.gs`, guardado en el Proyecto de Claude), publicado como aplicación web de la cuenta del club; su URL `/exec` va en la constante `PANEL_API_URL`. La clave vive en la propiedad del script `CLAVE_PANEL` (Pedro la cambia ahí, sin volver a implementar). Las listas CONADE viven en un archivo privado de Drive (`FILE_ID`). Acciones por POST (cuerpo JSON como texto simple para evitar CORS): `entrar` {clave} → {ok, conade}; `guardarConade` {clave, conade} → guarda (rechaza un mes anterior al guardado). Bloquea 15 min tras 8 claves incorrectas (contador global: un tercero podría bloquear temporalmente a Pedro). La clave queda solo en memoria (`PANEL_CLAVE`) mientras la página está abierta.
 * **Alcance real de la protección:** la clave y las listas CONADE de otros estados ya no están en el HTML público. El resto del panel (carga mensual, exportar, base de jugadores, debuts FIDE) sigue funcionando con datos que ya son públicos en `SEED` y alguien con conocimientos técnicos podría mostrarlo sin clave; no contiene secretos y no puede publicar nada. Las versiones anteriores a v21 siguen en el historial público del repositorio de GitHub con la clave vieja y la instantánea CONADE de julio/octubre 2026.
 * **Instantánea CONADE (`CONADE_SNAPSHOT`):** Región III = todos los jugadores del archivo nacional con `ClubName` de Aguascalientes, Colima, Guanajuato, Jalisco, Michoacán o Nayarit y nacimiento dentro de alguna categoría (en el orden del archivo, incluye rating 0); Nacional = top 100 por rating nacional en cada categoría × rama (incluye jugadores sin estado). Se regenera al guardar en el panel una carga de **Estándar** con archivo **nacional** (si su mes es igual o posterior al de la instantánea vigente) o con el botón "Actualizar listas CONADE desde archivo nacional" (usa el último mes de Estándar cargado), y se guarda en Google; nunca se hornea en el HTML. Guarda `edicion` para avisar si quedó armada con categorías de otra edición.
@@ -2089,6 +2111,10 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 * **Identidad visual:** paleta negro/dorado heredada de versiones anteriores (fuentes Fraunces / IBM Plex). Logo oficial del club (corona en recuadro azul, archivo enviado por Pedro en v19) en el encabezado, debajo de la barra de sitios, junto al texto "Ajedrez Polgar · Rating GTO"; se usa solo el recuadro de la corona, porque el texto azul marino del logo no se lee sobre fondo oscuro. El mismo recuadro es el ícono de la pestaña del navegador. Las imágenes para redes siguen usando su propia versión del logo (`_LOGO_B64`, con texto blanco).
 
 ## Tareas Pendientes
+
+- [ ] Volver a cargar las listas CONADE con el botón "Actualizar listas CONADE desde archivo nacional" (archivo nacional de noviembre 2026): el top nacional guardado en Google se armó antes de v23 con las jugadoras "w" contadas como varonil.
+- [ ] Corregir en la Base Maestra el campo de título: 1,116 jugadores traen el factor K ("40", "20") como título. El sitio ya no lo muestra (v23), pero el dato sigue mal en el origen.
+- [ ] Decidir si se configura `REMOTE_DATA_URL` (datos en vivo de la Base Maestra) y, si es así, si el panel de carga mensual se retira.
 
 - [ ] Revisar si la paleta negro/dorado debe pasar a la paleta institucional del club (navy/azul); el negro/dorado está reservado para Liga MTL. Decisión de Pedro.
 
@@ -2103,6 +2129,15 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 - [ ] Un registro del archivo FENAMAC 2026-10 trae la fecha de nacimiento como texto "01/01/1963" (formato no reconocido); se conserva la fecha ya registrada en la base.
 
 ## Historial de cambios (histórico)
+
+**v23 — Rama femenil con "w" y revisión del cambio a la Base Maestra**
+* **Registro del cambio del 24-nov-2026** (publicado directamente en GitHub sin número de versión ni entrada en este documento; se documenta aquí): datos en vivo desde la Base Maestra Polgar con `REMOTE_DATA_URL` (vacía por ahora) y respaldo `SEED` regenerado desde ella (2,939 jugadores de Guanajuato, claves `POL-#####`, solo año de nacimiento, sin jugadores de otros estados); `SEED` pasó de `const` a `let`; clave de almacenamiento `polgar-rating-db-v3`; enlace «Realzando» en la barra de sitios.
+* Corrección: la rama femenil de CONADE solo reconocía el sexo "f"; la Base Maestra y el listado nacional reciente marcan a las jugadoras con "w", así que Femenil salía vacía. Nueva función `sexCode()` acepta f/F/w/W y variantes; se usa en las tablas CONADE, al armar el top nacional y en las imágenes para redes.
+* Corrección: "Descargar HTML actualizado" buscaba `const SEED = ` y con el cambio a `let` ya no encontraba los datos (el paso 4 del panel quedaba roto). Ahora acepta ambas y escribe `let`.
+* Corrección de privacidad: al cargar un mes desde el panel se volvía a guardar la fecha de nacimiento completa del archivo FENAMAC, y al exportar se habría publicado otra vez. Ahora las cargas guardan solo el año y el emparejamiento por nombre usa nombre + año.
+* Corrección: los títulos solo numéricos ("40", "20", que son el factor K en la Base Maestra) ya no se muestran como título en rankings, ficha ni imágenes. No se modificaron los datos.
+* Sin cambios en los datos de jugadores.
+* *Verificación: Pendiente de prueba (rama femenil en CONADE con Pedro en el panel; exportación de HTML desde el sitio publicado).*
 
 **v22 — Carga mensual desde el panel: Estándar 2026-11**
 * Estándar 2026-11: 2,651 jugadores de Guanajuato (de 77,132 filas del archivo `Lista_Rating_Estandar_NOV_26.xlsx`); 2,644 coincidencias, 4 nuevos, 3 vinculados a mano, 0 migraciones de ID confirmadas. Listas CONADE 2027 regeneradas (Región III 2,320 jugadores, top nacional 800) y guardadas en Google; no van en el HTML.
@@ -2265,10 +2300,10 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 
   function buildExport(src, ver){
     const lines = src.split('\n');
-    const i = lines.findIndex(l => l.startsWith('const SEED = '));
+    const i = lines.findIndex(l => l.startsWith('let SEED = ') || l.startsWith('const SEED = '));
     if(i < 0) throw new Error('No se encontró la sección de datos (SEED) en el archivo.');
     const seed = { active: DB.players, index: DB.index, months: DB.months };
-    lines[i] = 'const SEED = ' + JSON.stringify(seed).replace(/<\//g, '<\\/') + ';';
+    lines[i] = 'let SEED = ' + JSON.stringify(seed).replace(/<\//g, '<\\/') + ';';
     // Las listas CONADE NUNCA se hornean en el HTML público: viven en Google.
     const j = lines.findIndex(l => l.startsWith('let CONADE_SNAPSHOT = '));
     if(j > -1) lines[j] = 'let CONADE_SNAPSHOT = null; // las listas CONADE viven en Google (Apps Script); se cargan al entrar al panel con la clave';
@@ -2319,7 +2354,7 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
   async function ownSource(){
     try{
       const r = await fetch(location.href.split('#')[0], { cache: 'no-store' });
-      if(r.ok){ const t = await r.text(); if(t.indexOf('\nconst SEED = ') > -1) return t; }
+      if(r.ok){ const t = await r.text(); if(/\n(let|const) SEED = /.test(t)) return t; }
     }catch(e){ /* file:// o vista previa: no se puede leer el propio archivo */ }
     return null;
   }
@@ -2338,7 +2373,7 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
     const rd = new FileReader();
     rd.onload = e => {
       const t = String(e.target.result || '');
-      if(t.indexOf('\nconst SEED = ') < 0){ $('exportStatus').textContent = 'Ese archivo no parece ser el sitio de Rating GTO.'; return; }
+      if(!/\n(let|const) SEED = /.test(t)){ $('exportStatus').textContent = 'Ese archivo no parece ser el sitio de Rating GTO.'; return; }
       finish(t);
     };
     rd.readAsText(f, 'utf-8');
