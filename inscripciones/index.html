@@ -23,7 +23,7 @@ Frontera: el Aviso de Privacidad (incluye Uso de Imagen) vive aparte en
 /aviso-de-privacidad/ (proyecto propio, numeración propia, texto del proyecto legal).
 
 ## Estado actual
-* Versión vigente: v19
+* Versión vigente: v20 (3er evento MTL suspendido: retiro de sede por remodelación)
 * (v17) Inscripciones_v17.html → /inscripciones/index.html (sin archivos nuevos; Code.gs sin cambios).
 * (v16) Archivo entregado: Inscripciones_v16.html → /inscripciones/index.html (sin archivos nuevos).
   + convocatorias/mtl3-e3.pdf, mtl3-e3-p1.jpg, mtl3-e3-p2.jpg. Funciona con Code.gs v6: el registro conjunto de
@@ -64,6 +64,9 @@ Frontera: el Aviso de Privacidad (incluye Uso de Imagen) vive aparte en
   obligatoria. Imagen y boletines son opcionales y no condicionan la inscripción.
 * DEBE: enviar al backend qué se aceptó y la versión del aviso (AVISO_VERSION).
 * NO DEBE: abrir inscripciones de un evento con sede sin confirmar.
+* CAMBIO DE CONTRATO v20: un evento puede marcarse «suspendido:{aviso}». Estado 'suspendido': formulario cerrado (también
+  por #inscribir), sin botón ni enlace de convocatoria, aviso rojo con el texto. Mientras su fecha original no pase es el
+  torneo activo; después aparece en Próximos como «Nueva fecha por anunciar» (nunca en pasados como Finalizado).
 * CAMBIO DE CONTRATO v8: inscripción extemporánea. Tras el cierre de la convocatoria el formulario
   sigue abierto hasta cierreTardio (si el evento lo define) con aviso visible de que el certificado
   podría entregarse solo en digital; el envío lleva tardia:true (Code.gs v3 lo guarda como
@@ -182,6 +185,14 @@ Frontera: el Aviso de Privacidad (incluye Uso de Imagen) vive aparte en
 - [ ] Portada v3 enlaza a los sitios hermanos vía max-verne.github.io en la barra superior y vía www en el banner — inconsistencia heredada, no se toca aquí.
 
 ## Historial de cambios
+
+**v20 (27-nov-2026) — 3er evento MTL suspendido**
+* El titular informó (27-nov) que el Club de Golf Los Naranjos retiró la sede por remodelación: el 3er evento NO se realiza el
+  5-dic-2026; nueva fecha y sede por anunciar. mtl3-e3 lleva suspendido:{aviso}. Nuevo estado 'suspendido' (ver Contrato).
+* Pendiente del titular: comunicar a las familias ya inscritas al 3er evento y decidir qué pasa con su pago (válido para la
+  nueva fecha, crédito o devolución). La página no promete ninguna opción.
+* Code.gs no valida fechas ni estado: una página abierta desde antes podría seguir enviando; revisar la hoja del 3er evento.
+* Verificación: Pendiente de prueba.
 
 **v19 (20-nov-2026) — ON27: inscripción cerrada**
 * on27-municipal: cierre 2026-11-20 20:55 (se quita hastaNuevoAviso). La tarjeta muestra «Inscripción cerrada»
@@ -438,6 +449,9 @@ Frontera: el Aviso de Privacidad (incluye Uso de Imagen) vive aparte en
   .chip.st-cerrada{background:#fbe3e0;color:#8e2219}
   .chip.st-proximamente,.chip.st-sin-formulario{background:#fff3d6;color:#7a5510}
   .chip.st-tardia{background:#ffe2c2;color:#8a3d00}
+  .chip.st-suspendido{background:#8e2219;color:#fff}
+  .aviso.aviso-suspendido{background:#fdecea;border-left-color:#c0392b;color:#5c1610}
+  .mini .sello.sello-susp{color:#c0392b}
   .aviso-tardio{border-left-color:#e07b00;background:#fff4e6;color:#5a3000}
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .aviso-tardio{background:#3a2610;color:#ffd9a8} }
   canvas.cert-prev{display:block;width:100%;height:auto;margin:10px 0 4px;border-radius:8px;border:1px solid var(--gris-borde);background:#0d2b4e;-webkit-user-select:none;user-select:none}
@@ -1117,7 +1131,11 @@ const EVENTOS = [
       paginas:['/inscripciones/convocatorias/mtl3-e3-p1.jpg','/inscripciones/convocatorias/mtl3-e3-p2.jpg'] },
     sede:'Club de Golf Los Naranjos', direccion:'P.º de Los Azahares 219, Fracc. Country Club, Los Naranjos, 37210 León de los Aldama, Gto.',
     mapsUrl:'https://maps.google.com/?q=Club+de+Golf+Los+Naranjos,+P.%C2%BA+de+Los+Azahares+219,+Los+Naranjos,+37210+Le%C3%B3n,+Gto.',
-    categorias:CATS_MTL_2026 },
+    categorias:CATS_MTL_2026,
+    // v20 (27-nov-2026): SUSPENDIDO. La sede retiró su disponibilidad por remodelación. Con «suspendido» el formulario
+    // queda cerrado y la tarjeta muestra el aviso. Al reprogramar: poner la nueva fecha/sede, quitar «suspendido» y
+    // revisar cierreTardio y la convocatoria (la actual menciona Los Naranjos).
+    suspendido:{ aviso:'La sede (Club de Golf Los Naranjos) no estará disponible por trabajos de remodelación. El 3er evento <b>no se realizará el sábado 5 de diciembre de 2026</b>. La nueva fecha y sede se anunciarán en esta misma página y en los canales oficiales del club.' } },
   { ...MTL3_DESDE_3A, id:'mtl3-e4', etapa:'4to evento', titulo:'4to evento', fecha:'2027-01-23', sede:null, categorias:CATS_MTL_2027 },
   { ...MTL3_DESDE_3A, id:'mtl3-e5', etapa:'5to evento', titulo:'5to evento', fecha:'2027-02-20', sede:null, categorias:CATS_MTL_2027 },
   { ...MTL3_DESDE_3A, id:'mtl3-e6', etapa:'6to evento', titulo:'6to evento', fecha:'2027-03-13', sede:null, categorias:CATS_MTL_2027 },
@@ -1176,6 +1194,7 @@ function cierreTardioDe(ev){ return ev.cierreTardio ? new Date(ev.cierreTardio) 
 const admite = st => st === 'abierta' || st === 'tardia'; // estados en los que el formulario acepta inscripciones
 
 function estadoDe(ev){
+  if (ev.suspendido) return 'suspendido'; // v20: evento suspendido → nunca admite inscripciones
   if (!ev.formulario) return 'sin-formulario';
   if (!ev.sede) return 'proximamente';
   const ap = aperturaDe(ev);
@@ -1186,14 +1205,14 @@ function estadoDe(ev){
   }
   return 'abierta';
 }
-const ETIQUETA = { 'tardia':'Inscripción extemporánea abierta', 'abierta':'Inscripción abierta', 'cerrada':'Inscripción cerrada', 'proximamente':'Inscripción próximamente', 'sin-formulario':'Evento sin inscripción' };
+const ETIQUETA = { 'suspendido':'Evento suspendido · Inscripción cerrada', 'tardia':'Inscripción extemporánea abierta', 'abierta':'Inscripción abierta', 'cerrada':'Inscripción cerrada', 'proximamente':'Inscripción próximamente', 'sin-formulario':'Evento sin inscripción' };
 
 const futuros = EVENTOS.filter(e => e.fecha >= HOY && !e.paralelo);
 const ACTIVO = (AJUSTES.FORZAR_ACTIVO && EVENTOS.find(e => e.id === AJUSTES.FORZAR_ACTIVO)) || futuros[0] || null;
 // v13: eventos paralelos (p. ej. ON27 de COMUDE) se muestran activos junto al torneo MTL hasta su último día.
 const PARALELOS = EVENTOS.filter(e => e.paralelo && finDe(e) >= HOY && e !== ACTIVO);
-const pasados = EVENTOS.filter(e => finDe(e) < HOY && e !== ACTIVO);
-const proximos = futuros.filter(e => e !== ACTIVO);
+const pasados = EVENTOS.filter(e => finDe(e) < HOY && e !== ACTIVO && !e.suspendido);
+const proximos = [...EVENTOS.filter(e => e.suspendido && e.fecha < HOY && e !== ACTIVO), ...futuros.filter(e => e !== ACTIVO)];
 
 // Promoción hermanos del evento: «2 por $500 · 3 por $600 (sujeta a revisión)».
 function textoPromo(ev){
@@ -1225,7 +1244,11 @@ function tarjetaActivo(ev){
   const puedeInscribir = admite(st0) && listo;
   const st = (admite(st0) && !listo) ? 'proximamente' : st0;
   const principal = ev === ACTIVO; // solo la tarjeta principal usa los id del formulario MTL
-  const datos = [
+  const susp = st0 === 'suspendido';
+  const datos = susp ? [
+    ['Fecha', `<s>${fechaLarga(ev.fecha)}</s> · <b>Nueva fecha por anunciar</b>`],
+    ['Sede', 'Por anunciar']
+  ] : [
     ['Fecha', ev.fechaTexto ? esc(ev.fechaTexto) : fechaLarga(ev.fecha)],
     ['Sede', ev.sede ? esc(ev.sede) + (ev.mapsUrl ? ` · <a href="${esc(ev.mapsUrl)}" target="_blank" rel="noopener">Ver mapa</a>` : '') : 'Por confirmar'],
     ev.horario ? ['Horario', esc(ev.horario)] : null,
@@ -1237,7 +1260,8 @@ function tarjetaActivo(ev){
   ].filter(Boolean);
 
   let aviso = '';
-  if (admite(st0) && !listo) aviso = 'La inscripción en línea abrirá en breve. Vuelve a esta misma dirección.';
+  if (susp) aviso = ev.suspendido.aviso;
+  else if (admite(st0) && !listo) aviso = 'La inscripción en línea abrirá en breve. Vuelve a esta misma dirección.';
   else if (st0 === 'proximamente') aviso = !ev.sede ? 'La inscripción se abrirá en esta misma dirección en cuanto se confirme la sede.' : `La inscripción abre el ${fechaHora(aperturaDe(ev))}.`;
   else if (st === 'cerrada') aviso = 'El periodo de inscripción terminó. Esta dirección mostrará el siguiente torneo al día siguiente del evento.';
   else if (st === 'tardia') aviso = textoTardio(ev);
@@ -1256,9 +1280,9 @@ function tarjetaActivo(ev){
       <div class="cats">${ev.categorias.map(c => `<div class="cat"><b>${esc(c.nombre)}</b>${rangoCat(c)}</div>`).join('')}</div>` : ''}
     <div class="acciones">
       ${puedeInscribir ? (ev.formulario === 'mtl' ? (principal ? '<a class="btn btn-rojo" href="#inscribir" id="btnAbrir">Inscribirme</a>' : '') : `<a class="btn btn-rojo" href="${esc(ev.formulario)}" target="_blank" rel="noopener">Inscribirme</a>`) : ''}
-      ${ev.convocatoria ? (principal ? `<a class="btn btn-borde" href="#convocatoria" id="btnConv">Ver convocatoria</a>` : `<a class="btn btn-borde btnConvX" href="#convocatoria" data-ev="${esc(ev.id)}">Ver convocatoria</a>`) : ''}
+      ${ev.convocatoria && !susp ? (principal ? `<a class="btn btn-borde" href="#convocatoria" id="btnConv">Ver convocatoria</a>` : `<a class="btn btn-borde btnConvX" href="#convocatoria" data-ev="${esc(ev.id)}">Ver convocatoria</a>`) : ''}
     </div>
-    ${aviso ? `<div class="aviso${st === 'tardia' ? ' aviso-tardio' : ''}">${aviso}</div>` : ''}
+    ${aviso ? `<div class="aviso${st === 'tardia' ? ' aviso-tardio' : ''}${susp ? ' aviso-suspendido' : ''}">${susp ? '<b>⚠ Aviso importante.</b> ' : ''}${aviso}</div>` : ''}
   </article>`;
 }
 
@@ -1284,13 +1308,13 @@ $('#convCerrar').addEventListener('click', () => {
 });
 
 function miniCard(ev, pasado){
-  const lugar = ev.sede ? esc(ev.sede) : 'Sede por confirmar';
+  const lugar = ev.suspendido ? 'Sede por anunciar' : (ev.sede ? esc(ev.sede) : 'Sede por confirmar');
   return `<div class="mini ${pasado ? 'pasado' : ''}">
-    ${pasado ? '<span class="sello">Finalizado</span>' : ''}
-    <div class="fecha">${fechaCorta(ev.fecha)}</div>
+    ${pasado ? '<span class="sello">Finalizado</span>' : (ev.suspendido ? '<span class="sello sello-susp">Suspendido</span>' : '')}
+    <div class="fecha">${ev.suspendido ? '<s>' + fechaCorta(ev.fecha) + '</s> · Nueva fecha por anunciar' : fechaCorta(ev.fecha)}</div>
     <h4>${esc(ev.titulo)}</h4>
     <p>${esc(ev.serie)} · ${lugar}</p>
-    ${ev.convocatoria ? `<a class="conv" href="${esc(ev.convocatoria.pdf)}" target="_blank" rel="noopener">Convocatoria (PDF)</a>` : ''}
+    ${ev.convocatoria && !ev.suspendido ? `<a class="conv" href="${esc(ev.convocatoria.pdf)}" target="_blank" rel="noopener">Convocatoria (PDF)</a>` : ''}
     ${pasado && ev.resultadosUrl ? `<a class="res" href="${esc(ev.resultadosUrl)}" target="_blank" rel="noopener">Ver resultados →</a>` : ''}
   </div>`;
 }
@@ -2573,7 +2597,7 @@ renderListas();
 renderClases();
 // Enlace directo al formulario de clases: www.ajedrezpolgar.com/inscripciones/#registro-clases
 if (location.hash === '#registro-clases') abrirClases();
-if (location.hash === '#convocatoria' && ACTIVO && ACTIVO.convocatoria) abrirConvocatoria(ACTIVO, true);
+if (location.hash === '#convocatoria' && ACTIVO && ACTIVO.convocatoria && !ACTIVO.suspendido) abrirConvocatoria(ACTIVO, true);
 // Panel del organizador: www.ajedrezpolgar.com/inscripciones/#panel (o el enlace «Panel» del pie de página).
 $('#lnkPanel').addEventListener('click', e => { e.preventDefault(); abrirPanel(); });
 if (location.hash === '#panel') abrirPanel();
