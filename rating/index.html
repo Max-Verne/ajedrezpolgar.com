@@ -14,6 +14,8 @@
 .clasif-btn.on{color:var(--gold-bright);border-color:var(--gold);background:rgba(201,162,75,.14)}
 .clasif-btn:hover{color:var(--gold-bright)}
 tr.clasif-row td{background:rgba(201,162,75,.07)}
+tr.prov-row td{opacity:.78}
+.prov-tag{font-size:10.5px;color:var(--muted);border:1px dashed var(--muted-2);border-radius:3px;padding:0 4px;margin-left:4px}
 .estado-ast{color:var(--gold-bright);font-weight:700;cursor:help}
 .clasif-dlg{background:var(--bg-card);color:var(--cream);border:1px solid var(--gold-dim);border-radius:6px;max-width:520px;width:92vw;padding:18px}
 .clasif-dlg::backdrop{background:rgba(0,0,0,.6)}
@@ -566,7 +568,7 @@ hr.line{border:none;border-top:1px solid var(--line);margin:24px 0;}
           <select id="conadeVista" title="Clasificados a la etapa nacional">
             <option value="filtrado">Estados con clasificados: solo clasificados</option>
             <option value="todos">Mostrar a todos (sin filtrar)</option>
-            <option value="clasif">Solo clasificados (todos los estados)</option>
+            <option value="clasif">Proyección: clasificados + 2 mejores de estados sin clasificados</option>
           </select>
           <button class="secondary" id="clasifAddBtn">＋ Agregar clasificado</button>
         </div>
@@ -728,7 +730,8 @@ const CONADE_EDICION = {
   ],
 };
 const CONADE_REGION_III = ['Aguascalientes','Colima','Guanajuato','Jalisco','Michoacan','Nayarit'];
-const CONADE_TOP_N = 100; // por categoría y rama, en la lista "Nacional (top favoritos)"
+const CONADE_TOP_N = 100;
+const CONADE_PROY_N = 2; // v25: en la proyección, mejores N por estado y rama donde aún no hay clasificados // por categoría y rama, en la lista "Nacional (top favoritos)"
 function conadeCategory(bdayIso){
   if(!bdayIso) return null;
   const by = Number(String(bdayIso).split('-')[0]);
@@ -742,7 +745,8 @@ function buildConadeSnapshot(allRows, monthKey){
   const regionSet = new Set(CONADE_REGION_III.map(s => normName(s)));
   const pick = r => ({ name: r.name, sex: r.sex, club: r.club, bday: r.bday, rtgNat: r.rtgNat, rtgInt: r.rtgInt, title: r.title, idNo: r.idNo, fideNo: r.fideNo });
   const withCat = allRows.filter(r => conadeCategory(r.bday));
-  const regionIII = withCat.filter(r => r.club!=null && regionSet.has(normName(String(r.club)))).map(pick);
+  // v25: Región III incluye también a quien no trae año de nacimiento (solo para la búsqueda de clasificados; no entra en tablas por categoría).
+  const regionIII = allRows.filter(r => r.club!=null && regionSet.has(normName(String(r.club))) && (conadeCategory(r.bday) || !r.bday)).map(pick);
   const nacionalTop = [];
   CONADE_EDICION.categorias.forEach(c => {
     ['varonil','femenil'].forEach(rama => {
@@ -1750,7 +1754,14 @@ function renderConadeTable(){
   // Filtro: un estado (y rama) con al menos un clasificado muestra solo a sus clasificados.
   const conClasif = new Set(clasif.map(([k,it]) => normName(it.estadoRep||'') + '|' + it.rama));
   if(vista==='filtrado') rows = rows.filter(r => r.clasif || !conClasif.has(normName(r.estado||'') + '|' + r.rama));
-  else if(vista==='clasif') rows = rows.filter(r => r.clasif);
+  else if(vista==='clasif'){
+    // Proyección provisional: clasificados donde ya los hay; en los demás estados, los N mejores por rating nacional.
+    const grupos = {};
+    rows.forEach(r => { if(r.clasif) return; const g = normName(r.estado||'') + '|' + r.rama; if(conClasif.has(g)) return; (grupos[g] = grupos[g] || []).push(r); });
+    const prov = new Set();
+    Object.values(grupos).forEach(arr => arr.filter(r => r.rtgNat!=null).sort((a,b)=>(b.rtgNat||0)-(a.rtgNat||0)).slice(0, CONADE_PROY_N).forEach(r => { r.prov = true; prov.add(r); }));
+    rows = rows.filter(r => r.clasif || prov.has(r));
+  }
 
   // Resumen de clasificados de la categoría/rama.
   const porEstado = {};
@@ -1759,6 +1770,8 @@ function renderConadeTable(){
   document.getElementById('clasifStatus').textContent = clasif.length
     ? `Clasificados ON en ${cat}${rama!=='todos'?' '+rama:''}: ${resumen}.` + (vista==='filtrado' ? ' En esos estados solo se muestran sus clasificados; los demás estados, completos.' : '') + ' «*» = representa a un estado distinto al de su rating.'
     : `Sin clasificados marcados en ${cat}${rama!=='todos'?' '+rama:''}. Use ☆ para marcar o «＋ Agregar clasificado».`;
+  if(vista==='clasif') document.getElementById('clasifStatus').textContent += ` Proyección PROVISIONAL: en estados sin clasificados se muestran sus ${CONADE_PROY_N} mejores por rating nacional (marcados «prov.»)` +
+    (scope==='nacional' ? `, tomados del top ${CONADE_TOP_N} nacional (un estado sin jugadores en ese top no aparece).` : '.');
 
   rows.sort((a,b)=>(b.rtgNat||0)-(a.rtgNat||0));
   document.getElementById('conadeEmpty').style.display = rows.length ? 'none' : 'block';
@@ -1770,10 +1783,10 @@ function renderConadeTable(){
       : escapeHtml(r.estado||'');
     const enlace = it && /^https:\/\//.test(it.enlace||'') ? ` <a href="${escapeHtml(it.enlace)}" target="_blank" rel="noopener noreferrer" title="Resultados">🔗</a>` : '';
     return `
-    <tr class="${it?'clasif-row':''}">
+    <tr class="${it?'clasif-row':''}${r.prov?' prov-row':''}">
       <td class="rank-num">${i+1}</td>
       <td><button class="clasif-btn${it?' on':''}" data-ckey="${escapeHtml(r.key)}" data-ri="${i}" title="${it?'Clasificado — editar o quitar':'Marcar como clasificado'}">${it?'★':'☆'}</button></td>
-      <td class="${r.pid?'playername':''}" ${r.pid?`onclick="openPlayer('${r.pid}')"`:''}>${escapeHtml(r.name)}${enlace}${it&&it.nota?` <span class="small" title="${escapeHtml(it.nota)}">📝</span>`:''}</td>
+      <td class="${r.pid?'playername':''}" ${r.pid?`onclick="openPlayer('${r.pid}')"`:''}>${escapeHtml(r.name)}${enlace}${r.prov?' <span class="prov-tag" title="Proyección provisional: aún no hay clasificados de este estado">prov.</span>':''}${it&&it.nota?` <span class="small" title="${escapeHtml(it.nota)}">📝</span>`:''}</td>
       <td>${sexCode(r.sex)==='f'?'f':(sexCode(r.sex)==='m'?'m':'')}</td>
       <td>${estadoHtml}</td>
       <td class="mono">${r.rtgNat??'—'}</td>
@@ -1913,6 +1926,8 @@ function abrirManual(cat, rama){
     <label for="mCat">Categoría</label><select id="mCat">${CONADE_EDICION.categorias.map(c=>`<option value="${c.id}"${c.id===cat?' selected':''}>${escapeHtml(c.label)}</option>`).join('')}</select>
     <label for="mRama">Rama</label><select id="mRama"><option value="varonil"${rama==='varonil'?' selected':''}>Varonil</option><option value="femenil"${rama==='femenil'?' selected':''}>Femenil</option></select>
     <label for="mClub">Estado con el que aparece en el rating (si tiene)</label><input id="mClub">
+    <label for="mRtgNat">Rating nacional (opcional)</label><input id="mRtgNat" inputmode="numeric">
+    <label for="mRtgInt">Rating FIDE (opcional)</label><input id="mRtgInt" inputmode="numeric">
     <p class="small" id="mErr" style="color:var(--bad)"></p>`;
   clasifDlg('Capturar clasificado a mano', body, [
     { label:'Cancelar', onClick: cerrarClasifDlg },
@@ -1921,6 +1936,8 @@ function abrirManual(cat, rama){
       if(name.length < 3){ document.getElementById('mErr').textContent = 'Escriba el nombre.'; return; }
       const p = { name, club: document.getElementById('mClub').value.trim(), cat: document.getElementById('mCat').value, rama: document.getElementById('mRama').value,
         sex: document.getElementById('mRama').value==='femenil'?'w':'m' };
+      const num = id => { const v = document.getElementById(id).value.trim(); return /^\d{3,4}$/.test(v) ? Number(v) : null; };
+      p.rtgNat = num('mRtgNat'); p.rtgInt = num('mRtgInt');
       p.key = 'n:' + normName(name) + '|';
       abrirClasifEditor(p, CLASIF.items[p.key]||null, 'Guanajuato');
     }}
@@ -2057,7 +2074,7 @@ init();
 
 
 /* ===== Generación de imágenes PNG de ranking (Top 50 / Top 25 Juvenil) ===== */
-const SITE_VERSION = 24;
+const SITE_VERSION = 25;
 function _siteVer(){
   const el = document.getElementById('siteVersionInput');
   let v = (el && el.value!=null && el.value.trim()!=='') ? el.value.trim()
@@ -2296,8 +2313,8 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 
 ## Estado actual
 
-* **Versión vigente:** v24
-* **Archivo entregado:** `RatingGTO_v24.html` (Pedro lo renombra a `index.html` en la carpeta `/rating/` antes de subirlo).
+* **Versión vigente:** v25
+* **Archivo entregado:** `RatingGTO_v25.html` (Pedro lo renombra a `index.html` en la carpeta `/rating/` antes de subirlo).
 * **Dónde vive este documento:** `[x]` Fusionado en el artefacto — sección "Control de versiones y contexto del proyecto", al final del Panel de trabajo (detrás de la clave), con botón para descargarlo como `.md`. `[ ]` `.md` aparte.
 * **Modelo de IA utilizado:** Claude (Cowork), modelo configurado `claude-opus-5-5`.
 * **Traspaso a nuevo chat:** no hace falta subir nada si la versión ya está publicada — la IA la baja con su terminal: `curl -o index.html https://raw.githubusercontent.com/Max-Verne/ajedrezpolgar.com/main/rating/index.html` (usar raw.githubusercontent.com, no la URL de GitHub Pages). Si aún no está publicada, subir `RatingGTO_v#.html` y pedir: *"Continúa con Rating GTO siguiendo estas convenciones"*. (Ruta y rama confirmadas en v16: devolvía la v14 publicada.)
@@ -2368,6 +2385,13 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 - [ ] Un registro del archivo FENAMAC 2026-10 trae la fecha de nacimiento como texto "01/01/1963" (formato no reconocido); se conserva la fecha ya registrada en la base.
 
 ## Historial de cambios (histórico)
+
+**v25 — Proyección provisional y búsqueda de atletas sin fecha de nacimiento**
+* La vista «Solo clasificados» pasa a ser «Proyección»: clasificados donde ya los hay y, en cada estado y rama sin clasificados, sus 2 mejores por rating nacional (`CONADE_PROY_N`), marcados «prov.». Sirve para ver provisionalmente qué lugar ocupan los de Guanajuato en la región o a nivel nacional.
+* Las listas privadas de Región III incluyen también a los jugadores sin año de nacimiento, solo para poder buscarlos en «＋ Agregar clasificado» (no entran en las tablas por categoría). Requiere volver a cargar las listas CONADE desde el archivo nacional.
+* La captura a mano de un clasificado acepta rating nacional y FIDE.
+* Verificación: Pendiente de prueba en el navegador real de Pedro.
+* Sin cambios en los datos de jugadores ni en el script de Google (sigue v2).
 
 **v24 — Clasificados a la etapa nacional (ON CONADE) en el panel privado**
 * Nueva columna «ON» en «Categorías CONADE (privado)»: ☆ marca a un atleta como clasificado (★) en su categoría y rama, con el estado al que representa, enlace de resultados (chess-results) y nota opcionales. «＋ Agregar clasificado» busca por nombre en Guanajuato, Región III y el top nacional, o permite capturarlo a mano.
