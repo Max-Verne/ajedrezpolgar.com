@@ -10,6 +10,20 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
+.clasif-btn{background:none;border:1px solid var(--line);color:var(--muted-2);cursor:pointer;font-size:15px;line-height:1;padding:3px 6px;border-radius:var(--radius)}
+.clasif-btn.on{color:var(--gold-bright);border-color:var(--gold);background:rgba(201,162,75,.14)}
+.clasif-btn:hover{color:var(--gold-bright)}
+tr.clasif-row td{background:rgba(201,162,75,.07)}
+.estado-ast{color:var(--gold-bright);font-weight:700;cursor:help}
+.clasif-dlg{background:var(--bg-card);color:var(--cream);border:1px solid var(--gold-dim);border-radius:6px;max-width:520px;width:92vw;padding:18px}
+.clasif-dlg::backdrop{background:rgba(0,0,0,.6)}
+.clasif-dlg h3{margin:0 0 10px;color:var(--gold-bright);font-size:17px}
+.clasif-dlg label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+.clasif-dlg input,.clasif-dlg select{width:100%;box-sizing:border-box}
+.clasif-dlg-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.clasif-res{max-height:260px;overflow:auto;margin-top:8px;border:1px solid var(--line-soft)}
+.clasif-res div{padding:6px 8px;cursor:pointer;border-bottom:1px solid var(--line-soft);font-size:13px}
+.clasif-res div:hover{background:rgba(201,162,75,.12)}
 :root{
   --bg:#100d09;
   --bg-elevated:#1a1611;
@@ -549,6 +563,12 @@ hr.line{border:none;border-top:1px solid var(--line);margin:24px 0;}
             <option value="todos">Todos los jugadores</option>
             <option value="activos">Solo activos</option>
           </select>
+          <select id="conadeVista" title="Clasificados a la etapa nacional">
+            <option value="filtrado">Estados con clasificados: solo clasificados</option>
+            <option value="todos">Mostrar a todos (sin filtrar)</option>
+            <option value="clasif">Solo clasificados (todos los estados)</option>
+          </select>
+          <button class="secondary" id="clasifAddBtn">＋ Agregar clasificado</button>
         </div>
         <div class="toolbar" style="margin-top:4px;">
           <button class="secondary" id="conadeUpdBtn">Actualizar listas CONADE desde archivo nacional…</button>
@@ -558,11 +578,17 @@ hr.line{border:none;border-top:1px solid var(--line);margin:24px 0;}
         <p class="small" id="conadeRemoteStatus"></p>
         <p class="small" id="conadeScopeNote"></p>
         <table id="conadeTable">
-          <thead><tr><th>#</th><th>Jugador</th><th>Sex</th><th>Estado</th><th>Rtg Nac.</th><th>Rtg FIDE</th><th id="conadeEdadTh">Edad</th><th>Nacimiento</th></tr></thead>
+          <thead><tr><th>#</th><th title="Clasificado a la etapa nacional">ON</th><th>Jugador</th><th>Sex</th><th>Estado</th><th>Rtg Nac.</th><th>Rtg FIDE</th><th id="conadeEdadTh">Edad</th><th>Nacimiento</th></tr></thead>
           <tbody></tbody>
         </table>
         <div class="empty" id="conadeEmpty" style="display:none;">Sin jugadores para esta combinación.</div>
+        <p class="small" id="clasifStatus"></p>
         <p class="footer-note" id="conadeFooter"></p>
+        <dialog id="clasifDlg" class="clasif-dlg">
+          <h3 id="clasifDlgTitle">Clasificado a la etapa nacional</h3>
+          <div id="clasifDlgBody"></div>
+          <div class="clasif-dlg-foot" id="clasifDlgFoot"></div>
+        </dialog>
       </div>
 
       <div class="section">
@@ -1305,6 +1331,8 @@ async function tryGate(){
     if(!res || !res.ok){ showErr((res && res.error) || 'Clave incorrecta.'); return; }
     PANEL_CLAVE = input.value; input.value = '';
     CONADE_SNAPSHOT = res.conade || null;
+    CLASIF = normClasif(res.clasificados);
+    CLASIF_SERVIDOR_V2 = ('clasificados' in res);
     document.getElementById('gate-screen').style.display='none';
     document.getElementById('panel-content').style.display='block';
     renderPanel();
@@ -1635,13 +1663,39 @@ function populateConadeMonth(){
     document.getElementById('conadeActivos').disabled = true;
   }
 }
+/* ---- Clasificados a la etapa nacional (v24) ----
+   Se guardan en el servicio privado de Google (nunca en este archivo). Clave por atleta:
+   ID nacional si existe; si no, nombre normalizado + nacimiento. «estadoRep» es el estado al que
+   representa en la ON; si difiere del estado con el que aparece en el rating se muestra con «*». */
+let CLASIF = { edicion: CONADE_EDICION.year, items: {} };
+let CLASIF_SERVIDOR_V2 = false;
+function normClasif(c){
+  if(!c || typeof c!=='object' || !c.items || typeof c.items!=='object') return { edicion: CONADE_EDICION.year, items: {} };
+  return c;
+}
+function clasifKey(p){
+  if(p.idNo!=null && String(p.idNo).trim()!=='') return 'id:' + String(p.idNo).trim();
+  return 'n:' + normName(p.name) + '|' + (p.bday ? String(p.bday).slice(0,4) : '');
+}
+function clasifItemsDe(cat, rama){
+  return Object.entries(CLASIF.items).filter(([k,it]) =>
+    (it.edicion||CLASIF.edicion) === CONADE_EDICION.year && it.cat === cat && (rama==='todos' || it.rama===rama));
+}
+function buscarEnListas(key){
+  const pools = [];
+  if(CONADE_SNAPSHOT) pools.push(CONADE_SNAPSHOT.regionIII||[], CONADE_SNAPSHOT.nacionalTop||[]);
+  for(const pool of pools){ const p = pool.find(x => clasifKey(x)===key); if(p) return p; }
+  return null;
+}
 function renderConadeTable(){
   const scope = document.getElementById('conadeScope').value;
   const cat = document.getElementById('conadeCat').value;
   const rama = document.getElementById('conadeRama').value;
+  const vista = document.getElementById('conadeVista').value;
   const tbody = document.querySelector('#conadeTable tbody');
   const noteEl = document.getElementById('conadeScopeNote');
   let rows = [];
+  const regionSet = new Set(CONADE_REGION_III.map(s => normName(s)));
 
   if(scope==='gto'){
     noteEl.textContent = 'Ámbito: solo Guanajuato, con seguimiento histórico mes a mes.';
@@ -1657,7 +1711,7 @@ function renderConadeTable(){
       const r = conadeRama(rec.sex);
       if(rama!=='todos' && r!==rama) continue;
       if(soloActivos && !isActiveAt(pid, ritmo, monthKey)) continue;
-      rows.push({ pid, name: rec.name, sex: rec.sex, club:'Guanajuato', rtgNat: hist[monthKey].n, rtgInt: hist[monthKey].i, bday: rec.bday, edad: conadeEdad(rec.bday) });
+      rows.push({ pid, idNo: rec.idNo, name: rec.name, sex: rec.sex, club:'Guanajuato', rtgNat: hist[monthKey].n, rtgInt: hist[monthKey].i, bday: rec.bday, edad: conadeEdad(rec.bday) });
     }
   } else {
     if(!CONADE_SNAPSHOT){ tbody.innerHTML=''; document.getElementById('conadeEmpty').style.display='block'; noteEl.textContent='Sin listas de Región III / Nacional: se descargan de Google al entrar con la clave. Si no hay ninguna guardada, usa "Actualizar listas CONADE desde archivo nacional".'; return; }
@@ -1670,24 +1724,209 @@ function renderConadeTable(){
       if(conadeCategory(p.bday) !== cat) return;
       const r = conadeRama(p.sex);
       if(rama!=='todos' && r!==rama) return;
-      rows.push({ pid: null, name: p.name, sex: p.sex, club: p.club, rtgNat: p.rtgNat, rtgInt: p.rtgInt, bday: p.bday, edad: conadeEdad(p.bday) });
+      rows.push({ pid: null, idNo: p.idNo, name: p.name, sex: p.sex, club: p.club, rtgNat: p.rtgNat, rtgInt: p.rtgInt, bday: p.bday, edad: conadeEdad(p.bday) });
     });
   }
 
+  // Clasificados: estado mostrado = estado al que representa; se agregan los que no estén en la lista.
+  const clasif = clasifItemsDe(cat, rama);
+  const clasifMap = new Map(clasif);
+  rows.forEach(r => {
+    r.key = clasifKey(r); r.rama = conadeRama(r.sex);
+    const it = clasifMap.get(r.key);
+    r.clasif = it || null;
+    r.estado = it ? (it.estadoRep || r.club) : r.club;
+  });
+  const enTabla = new Set(rows.map(r => r.key));
+  for(const [key,it] of clasif){
+    if(enTabla.has(key)) continue;
+    const est = normName(it.estadoRep||'');
+    if(scope==='gto' && est !== normName('Guanajuato')) continue;
+    if(scope==='region3' && !regionSet.has(est)) continue;
+    const p = buscarEnListas(key) || it;
+    rows.push({ pid:null, key, idNo:p.idNo, name:p.name||it.name, sex:p.sex||it.sex, club:p.club||it.club, rtgNat:p.rtgNat??it.rtgNat, rtgInt:p.rtgInt??it.rtgInt,
+      bday:p.bday||it.bday, edad:conadeEdad(p.bday||it.bday), rama:it.rama, clasif:it, estado:it.estadoRep||p.club||it.club, inyectado:true });
+  }
+  // Filtro: un estado (y rama) con al menos un clasificado muestra solo a sus clasificados.
+  const conClasif = new Set(clasif.map(([k,it]) => normName(it.estadoRep||'') + '|' + it.rama));
+  if(vista==='filtrado') rows = rows.filter(r => r.clasif || !conClasif.has(normName(r.estado||'') + '|' + r.rama));
+  else if(vista==='clasif') rows = rows.filter(r => r.clasif);
+
+  // Resumen de clasificados de la categoría/rama.
+  const porEstado = {};
+  clasif.forEach(([k,it]) => { const e = it.estadoRep||'¿?'; porEstado[e] = (porEstado[e]||0) + 1; });
+  const resumen = Object.entries(porEstado).sort((a,b)=>b[1]-a[1]).map(([e,n]) => `${e} ${n}`).join(' · ');
+  document.getElementById('clasifStatus').textContent = clasif.length
+    ? `Clasificados ON en ${cat}${rama!=='todos'?' '+rama:''}: ${resumen}.` + (vista==='filtrado' ? ' En esos estados solo se muestran sus clasificados; los demás estados, completos.' : '') + ' «*» = representa a un estado distinto al de su rating.'
+    : `Sin clasificados marcados en ${cat}${rama!=='todos'?' '+rama:''}. Use ☆ para marcar o «＋ Agregar clasificado».`;
+
   rows.sort((a,b)=>(b.rtgNat||0)-(a.rtgNat||0));
   document.getElementById('conadeEmpty').style.display = rows.length ? 'none' : 'block';
-  tbody.innerHTML = rows.map((r,i)=>`
-    <tr>
+  tbody.innerHTML = rows.map((r,i)=>{
+    const it = r.clasif;
+    const ast = it && r.club && normName(it.estadoRep||'') !== normName(r.club||'');
+    const estadoHtml = ast
+      ? `${escapeHtml(r.estado)}<span class="estado-ast" title="En el rating aparece como ${escapeHtml(r.club)}">*</span>`
+      : escapeHtml(r.estado||'');
+    const enlace = it && /^https:\/\//.test(it.enlace||'') ? ` <a href="${escapeHtml(it.enlace)}" target="_blank" rel="noopener noreferrer" title="Resultados">🔗</a>` : '';
+    return `
+    <tr class="${it?'clasif-row':''}">
       <td class="rank-num">${i+1}</td>
-      <td class="${r.pid?'playername':''}" ${r.pid?`onclick="openPlayer('${r.pid}')"`:''}>${escapeHtml(r.name)}</td>
+      <td><button class="clasif-btn${it?' on':''}" data-ckey="${escapeHtml(r.key)}" data-ri="${i}" title="${it?'Clasificado — editar o quitar':'Marcar como clasificado'}">${it?'★':'☆'}</button></td>
+      <td class="${r.pid?'playername':''}" ${r.pid?`onclick="openPlayer('${r.pid}')"`:''}>${escapeHtml(r.name)}${enlace}${it&&it.nota?` <span class="small" title="${escapeHtml(it.nota)}">📝</span>`:''}</td>
       <td>${sexCode(r.sex)==='f'?'f':(sexCode(r.sex)==='m'?'m':'')}</td>
-      <td>${escapeHtml(r.club||'')}</td>
+      <td>${estadoHtml}</td>
       <td class="mono">${r.rtgNat??'—'}</td>
       <td class="mono">${r.rtgInt??'—'}</td>
       <td class="mono">${r.edad??'—'}</td>
       <td>${fmtDate(r.bday)}</td>
-    </tr>`).join('');
+    </tr>`;}).join('');
+  _conadeRowsVista = rows;
 }
+let _conadeRowsVista = [];
+document.querySelector('#conadeTable tbody').addEventListener('click', e => {
+  const b = e.target.closest('.clasif-btn'); if(!b) return;
+  const r = _conadeRowsVista[Number(b.dataset.ri)]; if(!r) return;
+  const scope = document.getElementById('conadeScope').value;
+  abrirClasifEditor({ key:r.key, name:r.name, sex:r.sex, club:r.club, bday:r.bday, idNo:r.idNo, rtgNat:r.rtgNat, rtgInt:r.rtgInt,
+    rama:r.rama, cat:document.getElementById('conadeCat').value }, r.clasif, scope==='gto' ? 'Guanajuato' : r.club);
+});
+function clasifEstados(){
+  const s = new Set(CONADE_REGION_III.concat(['Guanajuato']));
+  if(CONADE_SNAPSHOT) (CONADE_SNAPSHOT.regionIII||[]).concat(CONADE_SNAPSHOT.nacionalTop||[]).forEach(p => { if(p.club) s.add(String(p.club)); });
+  Object.values(CLASIF.items).forEach(it => { if(it.estadoRep) s.add(it.estadoRep); });
+  return [...s].sort((a,b)=>a.localeCompare(b,'es'));
+}
+function clasifDlg(title, bodyHtml, buttons){
+  const dlg = document.getElementById('clasifDlg');
+  document.getElementById('clasifDlgTitle').textContent = title;
+  document.getElementById('clasifDlgBody').innerHTML = bodyHtml;
+  const foot = document.getElementById('clasifDlgFoot'); foot.innerHTML = '';
+  buttons.forEach(bt => { const el = document.createElement('button'); el.textContent = bt.label; el.className = bt.cls || 'secondary'; el.onclick = bt.onClick; foot.appendChild(el); });
+  if(!dlg.open) dlg.showModal();
+  return dlg;
+}
+function cerrarClasifDlg(){ const d = document.getElementById('clasifDlg'); if(d.open) d.close(); }
+function abrirClasifEditor(p, actual, estadoDefault){
+  const estados = clasifEstados();
+  const catLabel = (CONADE_EDICION.categorias.find(c=>c.id===p.cat)||{}).label || p.cat;
+  const body = `
+    <p class="small" style="margin:0"><b>${escapeHtml(p.name)}</b> · ${escapeHtml(catLabel)} · ${escapeHtml(p.rama||'')}${p.club?` · en el rating: ${escapeHtml(p.club)}`:''}</p>
+    <label for="clEstado">Estado al que representa en la etapa nacional</label>
+    <input id="clEstado" list="clEstados" value="${escapeHtml((actual&&actual.estadoRep)||estadoDefault||'')}">
+    <datalist id="clEstados">${estados.map(e=>`<option value="${escapeHtml(e)}">`).join('')}</datalist>
+    <label for="clEnlace">Enlace de resultados (opcional, p. ej. chess-results)</label>
+    <input id="clEnlace" placeholder="https://chess-results.com/…" value="${escapeHtml((actual&&actual.enlace)||'')}">
+    <label for="clNota">Nota (opcional)</label>
+    <input id="clNota" value="${escapeHtml((actual&&actual.nota)||'')}">
+    <p class="small" id="clErr" style="color:var(--bad)"></p>`;
+  const botones = [{ label:'Cancelar', onClick: cerrarClasifDlg }];
+  if(actual) botones.push({ label:'Quitar clasificación', cls:'secondary', onClick: async () => {
+    if(!confirmarQuitar(p.name)) return;
+    cerrarClasifDlg();
+    await cambiarClasif(c => { delete c.items[p.key]; }, `${p.name}: clasificación quitada.`);
+  }});
+  botones.push({ label: actual ? 'Guardar' : 'Marcar como clasificado', cls:'', onClick: async () => {
+    const estado = document.getElementById('clEstado').value.trim();
+    const enlace = document.getElementById('clEnlace').value.trim();
+    const nota = document.getElementById('clNota').value.trim();
+    const err = document.getElementById('clErr');
+    if(!estado){ err.textContent = 'Indique el estado al que representa.'; return; }
+    if(enlace && !/^https:\/\/\S+$/.test(enlace)){ err.textContent = 'El enlace debe empezar con https://'; return; }
+    cerrarClasifDlg();
+    const item = { name:p.name, sex:p.sex||'', club:p.club||'', estadoRep:estado, cat:p.cat, rama:p.rama, edicion:CONADE_EDICION.year,
+      rtgNat:p.rtgNat??null, rtgInt:p.rtgInt??null, bday:p.bday?String(p.bday).slice(0,4):'', idNo:p.idNo??null,
+      enlace, nota, marcado:(actual&&actual.marcado)||new Date().toISOString() };
+    await cambiarClasif(c => { c.items[p.key] = item; }, `${p.name}: clasificado por ${estado}.`);
+  }});
+  clasifDlg(actual ? 'Clasificado a la etapa nacional' : 'Marcar como clasificado', body, botones);
+}
+function confirmarQuitar(nombre){ return window.confirm(`¿Quitar a ${nombre} de los clasificados? Volverá a mostrarse como jugador normal.`); }
+/* Aplica un cambio y lo guarda en Google. Si otro equipo guardó antes, adopta su versión y reaplica el cambio una vez. */
+async function cambiarClasif(fn, okMsg){
+  const st = document.getElementById('clasifStatus');
+  if(!PANEL_CLAVE){ st.textContent = 'Entre al panel con la clave para guardar clasificados.'; return; }
+  const antes = JSON.parse(JSON.stringify(CLASIF));
+  fn(CLASIF); renderConadeTable();
+  st.textContent = 'Guardando clasificados en Google…'; st.style.color = '';
+  try{
+    let res = await panelApi({ accion:'guardarClasificados', clave:PANEL_CLAVE, clasificados:CLASIF, base:antes.guardado||null });
+    if(res && !res.ok && res.conflicto && res.clasificados){
+      CLASIF = normClasif(res.clasificados); fn(CLASIF);
+      res = await panelApi({ accion:'guardarClasificados', clave:PANEL_CLAVE, clasificados:CLASIF, base:CLASIF.guardado||null });
+    }
+    if(!res || !res.ok){
+      const msg = (res && res.error) || 'Respuesta inválida';
+      throw new Error(/no reconocida/i.test(msg) ? 'el servicio de Google todavía no tiene la versión 2 del script (actualícelo y haga «Nueva versión» de la implementación)' : msg);
+    }
+    CLASIF.guardado = res.guardado;
+    renderConadeTable();
+    st.textContent = okMsg + ' Guardado en Google.';
+  }catch(e){
+    console.error(e);
+    CLASIF = antes; renderConadeTable();
+    st.textContent = 'No se guardó el cambio: ' + e.message + '.'; st.style.color = 'var(--bad)';
+  }
+}
+document.getElementById('clasifAddBtn').addEventListener('click', () => {
+  const cat = document.getElementById('conadeCat').value;
+  const rama = document.getElementById('conadeRama').value;
+  const body = `
+    <p class="small" style="margin:0">Busque al atleta por nombre en Guanajuato, Región III y el top nacional. Categoría actual: <b>${escapeHtml(cat)}</b>.</p>
+    <label for="clBuscar">Nombre</label>
+    <input id="clBuscar" placeholder="Ej. Valencia Vargas" autocomplete="off">
+    <div class="clasif-res" id="clRes"></div>`;
+  clasifDlg('Agregar clasificado', body, [
+    { label:'Cerrar', onClick: cerrarClasifDlg },
+    { label:'No aparece: capturar a mano', onClick: () => abrirManual(cat, rama) }
+  ]);
+  const inp = document.getElementById('clBuscar');
+  let cand = [];
+  const pintar = () => {
+    const q = normName(inp.value);
+    const resEl = document.getElementById('clRes');
+    if(q.length < 3){ resEl.innerHTML = '<div style="cursor:default" class="small">Escriba al menos 3 letras.</div>'; return; }
+    const palabras = q.split(' ');
+    const vistos = new Set(); cand = [];
+    const agrega = p => { const k = clasifKey(p); if(vistos.has(k)) return; const n = normName(p.name);
+      if(!palabras.every(w => n.includes(w))) return; vistos.add(k); cand.push(Object.assign({key:k}, p)); };
+    for(const pid in DB.players){ const rec = DB.players[pid];
+      const h = rec.hist && rec.hist.estandar ? rec.hist.estandar : {}; const ms = Object.keys(h).sort(); const u = ms.length ? h[ms[ms.length-1]] : {};
+      agrega({ name:rec.name, sex:rec.sex, club:'Guanajuato', bday:rec.bday, idNo:rec.idNo, rtgNat:u.n, rtgInt:u.i }); }
+    if(CONADE_SNAPSHOT) (CONADE_SNAPSHOT.regionIII||[]).concat(CONADE_SNAPSHOT.nacionalTop||[]).forEach(agrega);
+    cand = cand.slice(0, 40);
+    resEl.innerHTML = cand.length ? cand.map((p,i) => `<div data-ci="${i}"><b>${escapeHtml(p.name)}</b> · ${escapeHtml(p.club||'')} · ${p.bday?String(p.bday).slice(0,4):'—'} · ${conadeCategory(p.bday)||'sin categoría'} · Rtg ${p.rtgNat??'—'}${CLASIF.items[p.key]?' · ★ ya clasificado':''}</div>`).join('')
+      : '<div style="cursor:default" class="small">Sin coincidencias. Puede capturarlo a mano.</div>';
+  };
+  inp.addEventListener('input', pintar); pintar(); inp.focus();
+  document.getElementById('clRes').addEventListener('click', e => {
+    const d = e.target.closest('[data-ci]'); if(!d) return;
+    const p = cand[Number(d.dataset.ci)];
+    const pc = conadeCategory(p.bday) || cat;
+    abrirClasifEditor(Object.assign({}, p, { cat: pc, rama: conadeRama(p.sex) || (rama!=='todos'?rama:'varonil') }), CLASIF.items[p.key] || null, 'Guanajuato');
+  });
+});
+function abrirManual(cat, rama){
+  const body = `
+    <p class="small" style="margin:0">Para un atleta que no aparece en las listas. Se guarda con la categoría elegida.</p>
+    <label for="mNombre">Nombre (Apellidos, Nombre)</label><input id="mNombre">
+    <label for="mCat">Categoría</label><select id="mCat">${CONADE_EDICION.categorias.map(c=>`<option value="${c.id}"${c.id===cat?' selected':''}>${escapeHtml(c.label)}</option>`).join('')}</select>
+    <label for="mRama">Rama</label><select id="mRama"><option value="varonil"${rama==='varonil'?' selected':''}>Varonil</option><option value="femenil"${rama==='femenil'?' selected':''}>Femenil</option></select>
+    <label for="mClub">Estado con el que aparece en el rating (si tiene)</label><input id="mClub">
+    <p class="small" id="mErr" style="color:var(--bad)"></p>`;
+  clasifDlg('Capturar clasificado a mano', body, [
+    { label:'Cancelar', onClick: cerrarClasifDlg },
+    { label:'Continuar', cls:'', onClick: () => {
+      const name = document.getElementById('mNombre').value.trim();
+      if(name.length < 3){ document.getElementById('mErr').textContent = 'Escriba el nombre.'; return; }
+      const p = { name, club: document.getElementById('mClub').value.trim(), cat: document.getElementById('mCat').value, rama: document.getElementById('mRama').value,
+        sex: document.getElementById('mRama').value==='femenil'?'w':'m' };
+      p.key = 'n:' + normName(name) + '|';
+      abrirClasifEditor(p, CLASIF.items[p.key]||null, 'Guanajuato');
+    }}
+  ]);
+}
+document.getElementById('conadeVista').addEventListener('change', renderConadeTable);
 document.getElementById('conadeScope').addEventListener('change', ()=>{ populateConadeMonth(); renderConadeTable(); });
 document.getElementById('conadeRitmo').addEventListener('change', ()=>{ populateConadeMonth(); renderConadeTable(); });
 function conadeEdad(bdayIso){
@@ -1818,7 +2057,7 @@ init();
 
 
 /* ===== Generación de imágenes PNG de ranking (Top 50 / Top 25 Juvenil) ===== */
-const SITE_VERSION = 23;
+const SITE_VERSION = 24;
 function _siteVer(){
   const el = document.getElementById('siteVersionInput');
   let v = (el && el.value!=null && el.value.trim()!=='') ? el.value.trim()
@@ -2057,8 +2296,8 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 
 ## Estado actual
 
-* **Versión vigente:** v23
-* **Archivo entregado:** `RatingGTO_v23.html` (Pedro lo renombra a `index.html` en la carpeta `/rating/` antes de subirlo).
+* **Versión vigente:** v24
+* **Archivo entregado:** `RatingGTO_v24.html` (Pedro lo renombra a `index.html` en la carpeta `/rating/` antes de subirlo).
 * **Dónde vive este documento:** `[x]` Fusionado en el artefacto — sección "Control de versiones y contexto del proyecto", al final del Panel de trabajo (detrás de la clave), con botón para descargarlo como `.md`. `[ ]` `.md` aparte.
 * **Modelo de IA utilizado:** Claude (Cowork), modelo configurado `claude-opus-5-5`.
 * **Traspaso a nuevo chat:** no hace falta subir nada si la versión ya está publicada — la IA la baja con su terminal: `curl -o index.html https://raw.githubusercontent.com/Max-Verne/ajedrezpolgar.com/main/rating/index.html` (usar raw.githubusercontent.com, no la URL de GitHub Pages). Si aún no está publicada, subir `RatingGTO_v#.html` y pedir: *"Continúa con Rating GTO siguiendo estas convenciones"*. (Ruta y rama confirmadas en v16: devolvía la v14 publicada.)
@@ -2102,7 +2341,7 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 * **Persistencia:** `window.storage` (API del preview de Claude.ai, clave `polgar-rating-db-v3` desde 24-nov-2026). En GitHub Pages no existe, así que el sitio en vivo siempre arranca desde la Base Maestra o `SEED` y **lo cargado en el panel se pierde al recargar**: la única forma de publicar una carga es el paso 4 (exportar HTML) en la misma sesión. No usa `localStorage`; por eso no aplica el patrón de reconciliación aditiva del método.
 * **Exportar HTML (paso 4 del panel):** obtiene el código del propio sitio con `fetch(location.href)` (funciona en GitHub Pages); si no puede (archivo abierto localmente o vista previa), pide elegir el HTML actual. Reemplaza la línea `let SEED = …` (acepta también `const SEED = …` de versiones anteriores y siempre escribe `let`) por `{active: DB.players, index: DB.index, months: DB.months}` (escapando `</`), cambia `SITE_VERSION` y el placeholder de versión, y en este documento actualiza "Versión vigente", "Archivo entregado", "Datos cargados" y agrega al Historial una entrada con las cargas guardadas en la sesión (`SESSION_LOADS`), marcada "Pendiente de prueba". Exige versión mayor a la actual y bloquea si hay una carga en revisión sin guardar. Muestra commit message y descripción listos para GitHub Desktop. La línea `const SEED = ` debe seguir empezando en la columna 0 y en una sola línea, y este documento debe seguir dentro de `<script type="text/plain" id="ctxDocSrc">`, porque el exportador depende de eso.
 * **Categorías CONADE (vista privada):** definidas en el bloque `CONADE_EDICION` por año de nacimiento, copiadas literalmente del Anexo Técnico de Ajedrez de la ON CONADE 2027: Sub 12 (2015 y menores), 13-16 (2014-2011), 17-20 (2010-2007), 21-23 (2006-2004); ramas femenil y varonil (sexo "f" o "w" = femenil, cualquier otro valor = varonil; ver `sexCode()`). La categoría NO depende del mes consultado. "Edad" en la tabla = año de la edición − año de nacimiento. Para una edición nueva solo se cambia `CONADE_EDICION`.
-* **Servicio privado de Google (desde v21):** Apps Script propio "Rating GTO — Panel privado" (`Code_RatingGTO_Panel_v1.gs`, guardado en el Proyecto de Claude), publicado como aplicación web de la cuenta del club; su URL `/exec` va en la constante `PANEL_API_URL`. La clave vive en la propiedad del script `CLAVE_PANEL` (Pedro la cambia ahí, sin volver a implementar). Las listas CONADE viven en un archivo privado de Drive (`FILE_ID`). Acciones por POST (cuerpo JSON como texto simple para evitar CORS): `entrar` {clave} → {ok, conade}; `guardarConade` {clave, conade} → guarda (rechaza un mes anterior al guardado). Bloquea 15 min tras 8 claves incorrectas (contador global: un tercero podría bloquear temporalmente a Pedro). La clave queda solo en memoria (`PANEL_CLAVE`) mientras la página está abierta.
+* **Servicio privado de Google (desde v21):** Apps Script propio "Rating GTO — Panel privado" (`Code_RatingGTO_Panel_v1.gs`; v2 desde v24 del sitio, con clasificados, guardado en el Proyecto de Claude), publicado como aplicación web de la cuenta del club; su URL `/exec` va en la constante `PANEL_API_URL`. La clave vive en la propiedad del script `CLAVE_PANEL` (Pedro la cambia ahí, sin volver a implementar). Las listas CONADE viven en un archivo privado de Drive (`FILE_ID`). Acciones por POST (cuerpo JSON como texto simple para evitar CORS): `entrar` {clave} → {ok, conade}; `guardarConade` {clave, conade} → guarda (rechaza un mes anterior al guardado). Bloquea 15 min tras 8 claves incorrectas (contador global: un tercero podría bloquear temporalmente a Pedro). La clave queda solo en memoria (`PANEL_CLAVE`) mientras la página está abierta.
 * **Alcance real de la protección:** la clave y las listas CONADE de otros estados ya no están en el HTML público. El resto del panel (carga mensual, exportar, base de jugadores, debuts FIDE) sigue funcionando con datos que ya son públicos en `SEED` y alguien con conocimientos técnicos podría mostrarlo sin clave; no contiene secretos y no puede publicar nada. Las versiones anteriores a v21 siguen en el historial público del repositorio de GitHub con la clave vieja y la instantánea CONADE de julio/octubre 2026.
 * **Instantánea CONADE (`CONADE_SNAPSHOT`):** Región III = todos los jugadores del archivo nacional con `ClubName` de Aguascalientes, Colima, Guanajuato, Jalisco, Michoacán o Nayarit y nacimiento dentro de alguna categoría (en el orden del archivo, incluye rating 0); Nacional = top 100 por rating nacional en cada categoría × rama (incluye jugadores sin estado). Se regenera al guardar en el panel una carga de **Estándar** con archivo **nacional** (si su mes es igual o posterior al de la instantánea vigente) o con el botón "Actualizar listas CONADE desde archivo nacional" (usa el último mes de Estándar cargado), y se guarda en Google; nunca se hornea en el HTML. Guarda `edicion` para avisar si quedó armada con categorías de otra edición.
 * **Ids internos de jugador:** `DB.nextPid` se calcula ignorando claves no numéricas heredadas (211 jugadores con ids tipo `n55592`); antes de v17 daba NaN.
@@ -2129,6 +2368,15 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 - [ ] Un registro del archivo FENAMAC 2026-10 trae la fecha de nacimiento como texto "01/01/1963" (formato no reconocido); se conserva la fecha ya registrada en la base.
 
 ## Historial de cambios (histórico)
+
+**v24 — Clasificados a la etapa nacional (ON CONADE) en el panel privado**
+* Nueva columna «ON» en «Categorías CONADE (privado)»: ☆ marca a un atleta como clasificado (★) en su categoría y rama, con el estado al que representa, enlace de resultados (chess-results) y nota opcionales. «＋ Agregar clasificado» busca por nombre en Guanajuato, Región III y el top nacional, o permite capturarlo a mano.
+* Filtro nuevo (selector junto a «Solo activos»): en cada estado y rama con al menos un clasificado se muestran solo sus clasificados; los estados sin clasificados siguen completos. Opciones: mostrar a todos o solo clasificados de todos los estados.
+* Si el estado al que representa es distinto al de su rating, se muestra con «*» (p. ej. un atleta que clasifica por Guanajuato y aparece con otro estado en el rating). Los clasificados que no están en la lista consultada se agregan a la tabla.
+* Los clasificados se guardan en el servicio privado de Google (`Code_RatingGTO_Panel_v2.gs`, acción `guardarClasificados`, segundo archivo privado de Drive); nunca en este HTML. Si otro equipo guardó antes, se adopta su versión y se reaplica el cambio.
+* Requiere actualizar el Apps Script a v2 (Nueva versión de la misma implementación; la URL no cambia).
+* Verificación: Pendiente de prueba en el navegador real de Pedro.
+* Sin cambios en los datos de jugadores.
 
 **v23 — Rama femenil con "w" y revisión del cambio a la Base Maestra**
 * **Registro del cambio del 24-nov-2026** (publicado directamente en GitHub sin número de versión ni entrada en este documento; se documenta aquí): datos en vivo desde la Base Maestra Polgar con `REMOTE_DATA_URL` (vacía por ahora) y respaldo `SEED` regenerado desde ella (2,939 jugadores de Guanajuato, claves `POL-#####`, solo año de nacimiento, sin jugadores de otros estados); `SEED` pasó de `const` a `let`; clave de almacenamiento `polgar-rating-db-v3`; enlace «Realzando» en la barra de sitios.
