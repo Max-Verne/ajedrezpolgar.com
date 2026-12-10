@@ -2120,7 +2120,7 @@ init();
 
 
 /* ===== Generación de imágenes PNG de ranking (Top 50 / Top 25 Juvenil) ===== */
-const SITE_VERSION = 29;
+const SITE_VERSION = 30;
 function _siteVer(){
   const el = document.getElementById('siteVersionInput');
   let v = (el && el.value!=null && el.value.trim()!=='') ? el.value.trim()
@@ -2217,6 +2217,7 @@ async function renderRankingImage(data, ritmo, kind){
   const H = HEAD + LEG + TH + data.rows.length*RH + 20 + footH + 58;
   canvas.width = W*S; canvas.height = H*S;
   ctx = canvas.getContext('2d'); ctx.scale(S,S);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,W,H); /* v30: fondo blanco (antes transparente: en Facebook y visores en modo oscuro se veía negro) */
   ctx.textBaseline = 'top';
   function rr(x,y,w,h,r){ ctx.beginPath();
     if(ctx.roundRect){ ctx.roundRect(x,y,w,h,r); return; }
@@ -2359,8 +2360,8 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 
 ## Estado actual
 
-* **Versión vigente:** v29
-* **Archivo entregado:** `RatingGTO_v28.html`, publicado por Claude directamente como `rating/index.html` en GitHub (regla de Pedro, 10/12/2026: Claude sube siempre las páginas, ya renombradas).
+* **Versión vigente:** v30
+* **Archivo entregado:** `RatingGTO_v30.html`, publicado por Claude directamente como `rating/index.html` en GitHub (regla de Pedro, 10/12/2026: Claude sube siempre las páginas, ya renombradas).
 * **Dónde vive este documento:** `[x]` Fusionado en el artefacto — sección "Control de versiones y contexto del proyecto", al final del Panel de trabajo (detrás de la clave), con botón para descargarlo como `.md`. `[ ]` `.md` aparte.
 * **Modelo de IA utilizado:** Claude (Cowork), modelo configurado `claude-opus-5-5`.
 * **Traspaso a nuevo chat:** no hace falta subir nada si la versión ya está publicada — la IA la baja con su terminal: `curl -o index.html https://raw.githubusercontent.com/Max-Verne/ajedrezpolgar.com/main/rating/index.html` (usar raw.githubusercontent.com, no la URL de GitHub Pages). Si aún no está publicada, subir `RatingGTO_v#.html` y pedir: *"Continúa con Rating GTO siguiendo estas convenciones"*. (Ruta y rama confirmadas en v16: devolvía la v14 publicada.)
@@ -2431,6 +2432,12 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 - [ ] Un registro del archivo FENAMAC 2026-10 trae la fecha de nacimiento como texto "01/01/1963" (formato no reconocido); se conserva la fecha ya registrada en la base.
 
 ## Historial de cambios (histórico)
+
+**v30 — Imágenes de ranking con fondo blanco**
+* Al generar las imágenes de diciembre 2026 para Facebook: el PNG de Top 50 / Top 25 Juvenil salía con fondo transparente, y en Facebook o en visores con modo oscuro la tabla se veía sobre negro (nombres ilegibles en las filas impares). Ahora el lienzo se pinta de blanco antes de dibujar.
+* v28 confirmada el 10/12/2026 en el navegador de Pedro: la página en vivo reconoce diciembre 2026 desde la Base Maestra.
+* Publicada por Claude directo en GitHub como `rating/index.html`.
+* Verificación: imágenes de diciembre generadas con este código en Chromium. Pendiente de prueba en el navegador real de Pedro.
 
 **v29 — Clasificados agregados a mano se empatan con la base**
 * Pedro: en Categorías CONADE (21-23 varonil, dic-2026) «Valencia Vargas, Luis Agileo» y «Flores Rodriguez, Andres Daniel» salían sin rating aunque están en la base (Valencia: ID 55985, 1565). El clasificado capturado a mano (nombre con coma, sin ID) tenía otra clave que el jugador de la base, así que no se reconocía y el filtro «solo clasificados» ocultaba la fila con rating.
