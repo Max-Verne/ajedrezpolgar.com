@@ -1708,6 +1708,7 @@ function clasifKey(p){
   if(p.idNo!=null && String(p.idNo).trim()!=='') return 'id:' + String(p.idNo).trim();
   return 'n:' + normName(p.name) + '|' + (p.bday ? String(p.bday).slice(0,4) : '');
 }
+function nombreClasif(s){ return normName(String(s||'').replace(/[,.;]/g,' ')); }
 function clasifItemsDe(cat, rama){
   return Object.entries(CLASIF.items).filter(([k,it]) =>
     (it.edicion||CLASIF.edicion) === CONADE_EDICION.year && it.cat === cat && (rama==='todos' || it.rama===rama));
@@ -1762,8 +1763,26 @@ function renderConadeTable(){
   // Clasificados: estado mostrado = estado al que representa; se agregan los que no estén en la lista.
   const clasif = clasifItemsDe(cat, rama);
   const clasifMap = new Map(clasif);
+  /* v29: un clasificado agregado a mano («Valencia Vargas, Luis Agileo», sin ID) tiene otra clave que el mismo
+     jugador en la base («id:55985»). Si la clave no coincide, se empata por ID nacional o por nombre (sin comas
+     ni puntos) con año de nacimiento compatible; así toma el rating de la base y no queda oculto por el filtro. */
+  const usados = new Set(rows.map(r => clasifKey(r)).filter(k => clasifMap.has(k)));
+  const porId = new Map(), porNombre = new Map();
+  for(const [k,it] of clasif){
+    if(usados.has(k)) continue;
+    if(it.idNo!=null && String(it.idNo).trim()!=='') porId.set(String(it.idNo).trim(), k);
+    const n = nombreClasif(it.name); if(n) (porNombre.get(n) || porNombre.set(n, []).get(n)).push(k);
+  }
   rows.forEach(r => {
     r.key = clasifKey(r); r.rama = conadeRama(r.sex);
+    if(!clasifMap.has(r.key)){
+      let k = r.idNo!=null ? porId.get(String(r.idNo).trim()) : null;
+      if(!k){
+        const by = r.bday ? String(r.bday).slice(0,4) : '';
+        k = (porNombre.get(nombreClasif(r.name)) || []).find(kk => { const ib = clasifMap.get(kk).bday; return !usados.has(kk) && (!by || !ib || String(ib).slice(0,4) === by); });
+      }
+      if(k && !usados.has(k)){ usados.add(k); r.key = k; }
+    }
     const it = clasifMap.get(r.key);
     r.clasif = it || null;
     r.estado = it ? (it.estadoRep || r.club) : r.club;
@@ -2101,7 +2120,7 @@ init();
 
 
 /* ===== Generación de imágenes PNG de ranking (Top 50 / Top 25 Juvenil) ===== */
-const SITE_VERSION = 28;
+const SITE_VERSION = 29;
 function _siteVer(){
   const el = document.getElementById('siteVersionInput');
   let v = (el && el.value!=null && el.value.trim()!=='') ? el.value.trim()
@@ -2340,7 +2359,7 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 
 ## Estado actual
 
-* **Versión vigente:** v28
+* **Versión vigente:** v29
 * **Archivo entregado:** `RatingGTO_v28.html`, publicado por Claude directamente como `rating/index.html` en GitHub (regla de Pedro, 10/12/2026: Claude sube siempre las páginas, ya renombradas).
 * **Dónde vive este documento:** `[x]` Fusionado en el artefacto — sección "Control de versiones y contexto del proyecto", al final del Panel de trabajo (detrás de la clave), con botón para descargarlo como `.md`. `[ ]` `.md` aparte.
 * **Modelo de IA utilizado:** Claude (Cowork), modelo configurado `claude-opus-5-5`.
@@ -2412,6 +2431,11 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 - [ ] Un registro del archivo FENAMAC 2026-10 trae la fecha de nacimiento como texto "01/01/1963" (formato no reconocido); se conserva la fecha ya registrada en la base.
 
 ## Historial de cambios (histórico)
+
+**v29 — Clasificados agregados a mano se empatan con la base**
+* Pedro: en Categorías CONADE (21-23 varonil, dic-2026) «Valencia Vargas, Luis Agileo» y «Flores Rodriguez, Andres Daniel» salían sin rating aunque están en la base (Valencia: ID 55985, 1565). El clasificado capturado a mano (nombre con coma, sin ID) tenía otra clave que el jugador de la base, así que no se reconocía y el filtro «solo clasificados» ocultaba la fila con rating.
+* `renderConadeTable()`: si la clave no coincide, el clasificado se empata con la fila por ID nacional o por nombre sin comas ni puntos (`nombreClasif()`) con año de nacimiento compatible; la fila conserva la clave del clasificado para editarlo o quitarlo.
+* Verificación: probado en Chromium con datos simulados. Pendiente de prueba en el navegador real de Pedro.
 
 **v28 — Diciembre se mostraba como fecha y no se reconocía**
 * Al revisar la v27 en vivo: la Base Maestra entregó diciembre como «Tue Dec 01 2026 02:00:00 GMT-0600 …» en lugar de «2026-12» (Google Sheets convirtió el periodo en fecha al cargar la lista), y la página seguía mostrando noviembre como última actualización.
