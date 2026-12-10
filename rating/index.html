@@ -829,6 +829,24 @@ function computeNextPid(players, index){
    Pegue aquí la URL de la aplicación web (termina en /exec). Si falla, se usa el SEED incluido. */
 const REMOTE_DATA_URL = 'https://script.google.com/macros/s/AKfycbw8GG-ntsWpYucyNfuqNu7QDVZdkZOPZleo2DGz5tcW6CBKZKguQWqsN7v-T4VRyTz10A/exec';
 let DATA_ORIGEN = 'respaldo incluido en la página';
+/* v28: la Base Maestra puede entregar un mes como fecha de texto («Tue Dec 01 2026 02:00:00 GMT-0600 …») en vez de
+   «2026-12» (Sheets convirtió el periodo en fecha). Se normaliza todo a «aaaa-mm» antes de usarlo. */
+function periodoNorm(k){
+  const t = String(k||'').trim();
+  if(/^\d{4}-\d{2}$/.test(t)) return t;
+  const m = t.match(/^(\d{4})-(\d{2})/); if(m) return m[1]+'-'+m[2];
+  const d = new Date(t);
+  if(!isNaN(d)){ const u = new Date(d.getTime() + 12*3600e3); return u.getUTCFullYear()+'-'+String(u.getUTCMonth()+1).padStart(2,'0'); }
+  return t;
+}
+function normalizarPeriodosSeed(j){
+  Object.values(j.active||{}).forEach(p => { const h = p && p.hist; if(!h) return;
+    Object.keys(h).forEach(r => { const o = h[r]||{}, n = {};
+      Object.keys(o).forEach(k => { const nk = periodoNorm(k); if(!(nk in n) || nk === k) n[nk] = o[k]; });
+      h[r] = n; }); });
+  if(j.months && !Array.isArray(j.months)) Object.keys(j.months).forEach(r => { j.months[r] = [...new Set((j.months[r]||[]).map(periodoNorm))].sort(); });
+  return j;
+}
 async function fetchRemoteSeed(){
   if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(REMOTE_DATA_URL)) return null;
   try{
@@ -836,7 +854,7 @@ async function fetchRemoteSeed(){
     const r = await fetch(REMOTE_DATA_URL, { signal: ctrl.signal }); clearTimeout(t);
     if(!r.ok) return null;
     const j = await r.json();
-    return (j && j.active && j.months) ? j : null;
+    return (j && j.active && j.months) ? normalizarPeriodosSeed(j) : null;
   }catch(e){ console.warn('Base Maestra no disponible, se usa el respaldo', e); return null; }
 }
 async function loadDb(){
@@ -2083,7 +2101,7 @@ init();
 
 
 /* ===== Generación de imágenes PNG de ranking (Top 50 / Top 25 Juvenil) ===== */
-const SITE_VERSION = 27;
+const SITE_VERSION = 28;
 function _siteVer(){
   const el = document.getElementById('siteVersionInput');
   let v = (el && el.value!=null && el.value.trim()!=='') ? el.value.trim()
@@ -2322,8 +2340,8 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 
 ## Estado actual
 
-* **Versión vigente:** v27
-* **Archivo entregado:** `RatingGTO_v27.html`, publicado por Claude directamente como `rating/index.html` en GitHub (regla de Pedro, 10/12/2026: Claude sube siempre las páginas, ya renombradas).
+* **Versión vigente:** v28
+* **Archivo entregado:** `RatingGTO_v28.html`, publicado por Claude directamente como `rating/index.html` en GitHub (regla de Pedro, 10/12/2026: Claude sube siempre las páginas, ya renombradas).
 * **Dónde vive este documento:** `[x]` Fusionado en el artefacto — sección "Control de versiones y contexto del proyecto", al final del Panel de trabajo (detrás de la clave), con botón para descargarlo como `.md`. `[ ]` `.md` aparte.
 * **Modelo de IA utilizado:** Claude (Cowork), modelo configurado `claude-opus-5-5`.
 * **Traspaso a nuevo chat:** no hace falta subir nada si la versión ya está publicada — la IA la baja con su terminal: `curl -o index.html https://raw.githubusercontent.com/Max-Verne/ajedrezpolgar.com/main/rating/index.html` (usar raw.githubusercontent.com, no la URL de GitHub Pages). Si aún no está publicada, subir `RatingGTO_v#.html` y pedir: *"Continúa con Rating GTO siguiendo estas convenciones"*. (Ruta y rama confirmadas en v16: devolvía la v14 publicada.)
@@ -2394,6 +2412,11 @@ Fronteras: es uno de los sitios hermanos del repositorio `ajedrezpolgar.com` (Gi
 - [ ] Un registro del archivo FENAMAC 2026-10 trae la fecha de nacimiento como texto "01/01/1963" (formato no reconocido); se conserva la fecha ya registrada en la base.
 
 ## Historial de cambios (histórico)
+
+**v28 — Diciembre se mostraba como fecha y no se reconocía**
+* Al revisar la v27 en vivo: la Base Maestra entregó diciembre como «Tue Dec 01 2026 02:00:00 GMT-0600 …» en lugar de «2026-12» (Google Sheets convirtió el periodo en fecha al cargar la lista), y la página seguía mostrando noviembre como última actualización.
+* `normalizarPeriodosSeed()` convierte a «aaaa-mm» los meses de los datos en vivo antes de usarlos. La causa se corrige en la Base Maestra (BaseMaestraPolgar.gs v13: periodos como texto).
+* Verificación: probado en Chromium con los datos simulados con el mes como fecha. Pendiente de prueba en el navegador real de Pedro.
 
 **v27 — Datos en vivo desde la Base Maestra**
 * **Pedro (10/12/2026):** después del proceso 4 de la Base Maestra («Exportar Rating público») la página debe mostrar los datos nuevos sola, sin subir otra versión.
