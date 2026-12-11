@@ -14,12 +14,12 @@ Método: Control de Contexto y Versionado (fusionado dentro del artefacto)
 
 QUÉ ES ESTE PROYECTO
 Página principal del Club Ajedrez Polgar. Presenta al club y enlaza a
-los sitios hermanos: /inscripciones/, /liga/, /rating/, /nacional/,
+los sitios hermanos: /noticias/, /inscripciones/, /liga/, /rating/, /nacional/,
 /aviso-de-privacidad/. No recaba datos personales por sí misma.
 
 ESTADO ACTUAL
-* Versión vigente: v7
-* Archivo entregado: Portada_v7.html (se renombra a index.html al subir)
+* Versión vigente: v8
+* Archivo entregado: Portada_v8.html (se renombra a index.html al subir)
 * Este documento: fusionado en el artefacto (este comentario HTML).
 * Traspaso a nuevo chat: bajar con
   curl -o index.html https://raw.githubusercontent.com/Max-Verne/ajedrezpolgar.com/main/index.html
@@ -73,6 +73,15 @@ BUGS CONOCIDOS / DEUDA TÉCNICA
 - (ninguno registrado)
 
 HISTORIAL DE CAMBIOS
+v8 — Sección Noticias propia (/noticias/) (11-dic-2026)
+* Barra de sitios: «📰 Noticias» después de Club Polgar (igual en todos los
+  sitios). Pie: «Noticias» en la lista Sitios.
+* La sección #noticias muestra solo las 3 más recientes (nueva: 8ª Liga
+  Universitaria Somos León) y el botón «Ver todas las noticias». Las demás
+  tarjetas pasan sin cambios al listado de /noticias/.
+* Al agregar una noticia: ponerla en /noticias/ y como 1ª tarjeta aquí,
+  quitando la más vieja de las 3.
+* Verificación: Pendiente de prueba.
 v7 — Enlace «Afiliación FENAMAC» (2-nov-2026)
 * Barra de sitios y lista «Sitios» del pie: nuevo enlace a /afiliacion/
   (después de Inscripciones). Sin otros cambios.
@@ -260,6 +269,9 @@ v1–v3 — Previas al método (sin historial registrado).
   .news-date { font-size:0.72rem; color:var(--rojo); letter-spacing:1px; text-transform:uppercase; margin-bottom:0.5rem; font-weight:700; }
   .news-card h4 { font-size:1rem; font-weight:700; margin-bottom:0.6rem; line-height:1.4; }
   .news-card p { font-size:0.85rem; color:var(--gris-texto); line-height:1.6; flex:1; }
+  .news-card.destacada { border-top-color:var(--rojo); box-shadow:0 6px 24px rgba(192,57,43,0.12); }
+  .news-card h4 a { color:inherit; text-decoration:none; }
+  .news-card h4 a:hover { color:var(--azul-vivo); }
   .news-link { display:inline-block; color:var(--azul-vivo); font-size:0.82rem; margin-top:0.8rem; text-decoration:none; font-weight:700; }
   .news-link:hover { color:var(--rojo); text-decoration:underline; }
 
@@ -319,6 +331,7 @@ v1–v3 — Previas al método (sin historial registrado).
   <div class="nav-top">
     <span>Sitios</span>
     <a href="https://www.ajedrezpolgar.com/" class="active">🏠 Club Polgar</a>
+    <a href="https://www.ajedrezpolgar.com/noticias/">📰 Noticias</a>
     <a href="https://www.ajedrezpolgar.com/inscripciones/">📝 Inscripciones</a>
     <a href="https://www.ajedrezpolgar.com/afiliacion/">🪪 Afiliación FENAMAC</a>
     <a href="https://www.ajedrezpolgar.com/realzando/">♟ Realzando</a>
@@ -512,13 +525,11 @@ v1–v3 — Previas al método (sin historial registrado).
       <p>Lo más reciente del Club Ajedrez Polgar y sus sitios.</p>
     </div>
     <div class="news-grid">
+      <div class="news-card destacada"><div class="news-date">Diciembre 2026</div><h4><a href="https://www.ajedrezpolgar.com/noticias/8va-liga-universitaria-somos-leon-2026/">Omar Baruc Álvarez Lam y Frida Díaz Patlán, campeones de la 8ª Liga Universitaria Somos León</a></h4><p>Frida Díaz Patlán se coronó bicampeona en la rama femenil y Omar Baruc Álvarez Lam ganó sus cinco partidas en la varonil.</p><a href="https://www.ajedrezpolgar.com/noticias/8va-liga-universitaria-somos-leon-2026/" class="news-link">Leer la nota →</a></div>
       <div class="news-card"><div class="news-date">Octubre 2026</div><h4>Arranca la 3ra Liga Escolar MTL 2026-2027</h4><p>El 1er evento e Inauguración se celebra el sábado 10 de octubre de 2026 en Plaza Mayor, León. La temporada contempla seis eventos y una Gala de Premiación Final.</p><a href="https://www.ajedrezpolgar.com/inscripciones/" class="news-link">Ver convocatoria →</a></div>
       <div class="news-card"><div class="news-date">Octubre 2026</div><h4>Listas de rating de octubre 2026 cargadas</h4><p>Rating Guanajuato y Rating Nacional ya muestran la lista Estándar de octubre 2026 publicada por FENAMAC. En septiembre FENAMAC no emitió lista.</p><a href="https://www.ajedrezpolgar.com/rating/" class="news-link">Consultar rating →</a></div>
-      <div class="news-card"><div class="news-date">Septiembre 2026</div><h4>Nueva dirección única de Inscripciones</h4><p>Todas las inscripciones del club se hacen ahora en una sola dirección con un solo QR, que muestra automáticamente el evento con inscripción abierta.</p><a href="https://www.ajedrezpolgar.com/inscripciones/" class="news-link">Ir a Inscripciones →</a></div>
-      <div class="news-card"><div class="news-date">2026</div><h4>Simultánea del Gran Maestro Jorge Cori en León</h4><p>Uno de los jugadores más destacados de América Latina ofreció una simultánea a la comunidad ajedrecística leonesa.</p></div>
-      <div class="news-card"><div class="news-date">2026</div><h4>Gala de Premiación de la II Liga MTL 2025–2026</h4><p>La temporada cerró con charlas para jugadores y familias y dos simultáneas con los campeones de cada categoría. Gracias a Hospital Médica Brisas por su respaldo como patrocinador principal.</p><a href="https://www.ajedrezpolgar.com/liga/" class="news-link">Ver resultados →</a></div>
-      <div class="news-card"><div class="news-date">Noviembre 2025</div><h4>6º Realzando el Ajedrez: el Magistral más fuerte</h4><p>Diez jugadores de Guanajuato, Michoacán, Jalisco, Ciudad de México y Colima disputaron el Grupo Élite, con un rating promedio de 2075.</p><a href="https://www.ajedrezpolgar.com/realzando/" class="news-link">Ver historia →</a></div>
     </div>
+    <div class="events-cta"><a href="https://www.ajedrezpolgar.com/noticias/" class="btn-blue">Ver todas las noticias</a></div>
   </div>
 </section>
 <div class="divider"></div>
@@ -531,7 +542,7 @@ v1–v3 — Previas al método (sin historial registrado).
       <p>Ajedrez formativo y competitivo en León, Guanajuato, desde el 28 de octubre de 2017.</p>
     </div>
     <div class="footer-col"><h5>Menú</h5><ul><li><a href="#nosotros">Nosotros</a></li><li><a href="#proyectos">Proyectos</a></li><li><a href="#equipo">Equipo</a></li><li><a href="#eventos">Calendario</a></li><li><a href="#noticias">Noticias</a></li></ul></div>
-    <div class="footer-col"><h5>Sitios</h5><ul><li><a href="https://www.ajedrezpolgar.com/inscripciones/">Inscripciones</a></li><li><a href="https://www.ajedrezpolgar.com/afiliacion/">Afiliación FENAMAC</a></li><li><a href="https://www.ajedrezpolgar.com/realzando/">Realzando el Ajedrez</a></li><li><a href="https://www.ajedrezpolgar.com/liga/">Liga MTL</a></li><li><a href="https://www.ajedrezpolgar.com/rating/">Rating GTO</a></li><li><a href="https://www.ajedrezpolgar.com/nacional/">Rating Nacional</a></li></ul></div>
+    <div class="footer-col"><h5>Sitios</h5><ul><li><a href="https://www.ajedrezpolgar.com/noticias/">Noticias</a></li><li><a href="https://www.ajedrezpolgar.com/inscripciones/">Inscripciones</a></li><li><a href="https://www.ajedrezpolgar.com/afiliacion/">Afiliación FENAMAC</a></li><li><a href="https://www.ajedrezpolgar.com/realzando/">Realzando el Ajedrez</a></li><li><a href="https://www.ajedrezpolgar.com/liga/">Liga MTL</a></li><li><a href="https://www.ajedrezpolgar.com/rating/">Rating GTO</a></li><li><a href="https://www.ajedrezpolgar.com/nacional/">Rating Nacional</a></li></ul></div>
     <div class="footer-col"><h5>Contacto</h5><ul>
       <li>📍 León, Guanajuato</li>
       <li><a class="js-mail" href="#">📧 <span class="js-mail-txt"></span></a></li>
